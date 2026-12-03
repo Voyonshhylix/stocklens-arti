@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BarChart3, BookOpenText, CirclePlus, ClipboardList, FileSearch, FlaskConical, LayoutDashboard } from 'lucide-react'
 import { api } from './api'
 import type { AppConfig, View } from './types'
+import GroupView from './group/GroupView'
 import AnalyzeView from './views/AnalyzeView'
 import ProgressView from './views/ProgressView'
 import ReportView from './views/ReportView'
@@ -13,6 +14,16 @@ const pageMeta: Record<View, { eyebrow: string; title: string }> = {
 }
 
 export default function App() {
+  const [legacy, setLegacy] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has('view'))
+  useEffect(() => {
+    const update = () => setLegacy(new URLSearchParams(window.location.hash.slice(1)).has('view'))
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  return legacy ? <LegacyApp /> : <GroupView />
+}
+
+function LegacyApp() {
   const readRoute = () => {
     const params = new URLSearchParams(window.location.hash.slice(1))
     const id = params.get('run') || ''

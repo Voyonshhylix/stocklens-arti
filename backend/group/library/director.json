@@ -1,0 +1,33 @@
+{
+  "checklist": [
+    "对照两方证据",
+    "把增长与股东回报分开"
+  ],
+  "knowledge": [
+    {
+      "id": "method",
+      "keywords": [
+        "增长",
+        "需求",
+        "growth"
+      ],
+      "text": "需求增长不保证当前估值能兑现回报。"
+    },
+    {
+      "id": "validation",
+      "keywords": [
+        "证据",
+        "假设",
+        "现金流",
+        "风险"
+      ],
+      "text": "如果增量利润或现金流无法跟上已计价的增长，重估投资逻辑。"
+    }
+  ],
+  "sample": {
+    "id": "sample",
+    "label": "StockLens 本地 director 示例",
+    "claim": "形成有条件的判断，持续跟踪需求、回报率和估值。",
+    "example": true
+  }
+}

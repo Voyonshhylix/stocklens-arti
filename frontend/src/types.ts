@@ -1,6 +1,6 @@
 export type View = 'analyze' | 'progress' | 'report'
-export type AgentStatus = 'pending' | 'running' | 'completed' | 'failed'
-export type RunStatus = 'pending' | 'running' | 'completed' | 'failed'
+export type AgentStatus = 'pending' | 'running' | 'completed' | 'failed' | 'skipped'
+export type RunStatus = 'pending' | 'running' | 'completed' | 'partial' | 'failed'
 export type Stance = 'support' | 'counter' | 'neutral'
 
 export interface Evidence {
@@ -11,6 +11,7 @@ export interface Evidence {
   as_of: string
   url: string
   strength: string
+  source_agent?: string
 }
 
 export interface AgentOutput {
@@ -24,6 +25,8 @@ export interface AgentOutput {
   started_at: string
   finished_at: string
   error: string
+  attempts?: number
+  error_code?: string
 }
 
 export interface RunSnapshot {
@@ -38,6 +41,9 @@ export interface RunSnapshot {
   data_mode: string
   error: string
   agent_outputs: AgentOutput[]
+  active?: boolean
+  has_report?: boolean
+  retryable_agents?: string[]
 }
 
 export interface ClaimBlock {
@@ -101,6 +107,7 @@ export interface Report {
     one_liner?: string
     three_questions?: Record<string, string>
     key_takeaways?: string[]
+    evidence_ids?: string[]
   }
   business_model: Record<string, unknown>
   valuation: Record<string, unknown>
@@ -113,6 +120,14 @@ export interface Report {
   dissent: DissentTopic[]
   data_sources: DataSource[]
   agent_outputs: AgentOutput[]
+  coverage?: {
+    synthesized: boolean
+    completed_agents: number
+    total_agents: number
+    missing_agents: string[]
+    linked_evidence: number
+    sourced_primary_agents: number
+  } | null
 }
 
 export interface AppConfig {

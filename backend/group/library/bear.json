@@ -1,0 +1,33 @@
+{
+  "checklist": [
+    "建立反事实",
+    "检查订单、终端需求和现价预期"
+  ],
+  "knowledge": [
+    {
+      "id": "method",
+      "keywords": [
+        "增长",
+        "需求",
+        "growth"
+      ],
+      "text": "资本开支增长并不能直接证明英伟达定价权。"
+    },
+    {
+      "id": "validation",
+      "keywords": [
+        "证据",
+        "假设",
+        "现金流",
+        "风险"
+      ],
+      "text": "把自研芯片分流、客户议价与库存消化作为独立压力项。"
+    }
+  ],
+  "sample": {
+    "id": "sample",
+    "label": "StockLens 本地 bear 示例",
+    "claim": "我质疑将资本开支直接等同于英伟达收入，尤其当客户采用自研加速器时。",
+    "example": true
+  }
+}

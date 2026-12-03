@@ -233,6 +233,19 @@ h3 { font-size: 13px; color: var(--accent); margin: 18px 0 8px; font-weight: 600
 .agent-points li { margin: 3px 0; }
 .done-banner { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 20px; padding: 18px 20px; border: 1px solid var(--good); background: #e4f7f0; }
 .done-banner p { color: var(--muted); font-size: 12px; margin: 3px 0 0; }
+.status-pill.partial, .status-dot.partial, .agent-status.skipped { color: #79521c; }
+.agent-grid.agent-execution-list { grid-template-columns: 1fr; }
+.agent-execution-detail { margin-top: 8px; color: var(--muted); }
+.agent-execution-detail summary { cursor: pointer; font-size: 13px; }
+.agent-execution-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.agent-execution-actions:empty { display: none; }
+.agent-execution-actions .ghost-btn { padding: 4px 8px; }
+.agent-body .agent-execution-actions { margin-top: 8px; }
+.done-banner.partial, .done-banner.failed, .report-coverage { border: 1px solid #d7b576; background: #fff7e8; }
+.report-coverage { padding: 12px 16px; margin-bottom: 14px; border-radius: 6px; }
+.report-coverage p { margin: 6px 0; }
+.evidence-source-note { color: var(--muted); margin: 0 20px 10px; }
+.evidence-agent { display: block; margin-top: 3px; }
 
 /* ---------- 报告页 ---------- */
 .report-head h1 { font-size: 25px; }

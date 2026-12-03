@@ -1,0 +1,33 @@
+{
+  "checklist": [
+    "区分收入与现金流",
+    "跟踪客户集中度和订单转化"
+  ],
+  "knowledge": [
+    {
+      "id": "method",
+      "keywords": [
+        "增长",
+        "需求",
+        "growth"
+      ],
+      "text": "客户的资本开支还可能包含网络、建筑和自研芯片。"
+    },
+    {
+      "id": "validation",
+      "keywords": [
+        "证据",
+        "假设",
+        "现金流",
+        "风险"
+      ],
+      "text": "比较独立披露的收入、应收与现金流，核对口径。"
+    }
+  ],
+  "sample": {
+    "id": "sample",
+    "label": "StockLens 本地 fundamental 示例",
+    "claim": "高订单增长仍需要从收入、现金流和客户集中度三个角度验证。",
+    "example": true
+  }
+}

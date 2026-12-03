@@ -7,9 +7,12 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
+from tradingagents_adapter.base import AGENT_LABELS, AGENT_ORDER, sourced_primary_agents
+
 from ..app.models import (
     AnalysisRun,
     AgentMessage,
+    AgentStatus,
     ClaimBlock,
     Confidence,
     DataSource,
@@ -17,6 +20,7 @@ from ..app.models import (
     Evidence,
     Invalidation,
     Report,
+    ReportCoverage,
     RiskItem,
 )
 
@@ -48,25 +52,43 @@ def build_report(
     market_data: dict[str, Any],
     as_of: str,
 ) -> Report:
+    completed = {
+        output.agent: output for output in agent_outputs if output.status == AgentStatus.COMPLETED
+    }
     evidence_map: dict[str, Evidence] = {}
-    for output in agent_outputs:
+    for output in completed.values():
         for item in output.evidence:
-            evidence_map.setdefault(item.id, item)
+            evidence_map.setdefault(item.id, item if item.source_agent else item.model_copy(
+                update={"source_agent": output.agent}
+            ))
     evidence = list(evidence_map.values())
+    linked = {item.id: item for item in evidence if item.url.startswith(("https://", "http://"))}
+    missing = [AGENT_LABELS[key] for key in AGENT_ORDER if key not in completed]
 
-    final = next((a for a in agent_outputs if a.agent == "final_synthesis"), None)
-    structured: dict[str, Any] = dict(final.structured) if final and final.structured else {}
+    final = completed.get("final_synthesis")
+    live = data_mode in {"arti", "live"}
+    primary = sourced_primary_agents(agent_outputs)
+    cited_sources = {linked[ref].source_agent for ref in final.evidence_refs if ref in linked} if final else set()
+    cited_urls = {linked[ref].url for ref in final.evidence_refs if ref in linked} if final else set()
+    synthesized = bool(not missing and final and final.structured and (
+        not live or (len(cited_sources & primary) >= 2 and len(cited_urls) >= 2)
+    ))
+    structured = dict(final.structured) if synthesized else {}
+    coverage = ReportCoverage(
+        synthesized=synthesized, completed_agents=len(completed), total_agents=len(AGENT_ORDER),
+        missing_agents=missing, linked_evidence=len(linked), sourced_primary_agents=len(primary),
+    )
 
     summary = structured.get("summary") or {
         "stance": "证据不足，暂不作方向性判断",
-        "one_liner": "当前证据不足以形成结论，请补充数据源后重新分析。",
+        "one_liner": "以下保留已取得的证据和执行记录。完成缺失的分析并补充来源后，才能形成综合判断。",
         "three_questions": {
             "business": "尚无法确认主要利润来源。",
             "valuation": "尚无法判断估值水平。",
             "downside": "尚无法界定最坏情形。",
             "invalidation": "待补充可验证的推翻条件。",
         },
-        "key_takeaways": ["本报告为示例结构，等待补充真实数据。"],
+        "key_takeaways": ["尚缺少 " + "、".join(missing)] if missing else [],
     }
 
     business_model = structured.get("business_model") or {
@@ -85,18 +107,23 @@ def build_report(
         "evidence_ids": [],
     }
 
-    confidence_data = structured.get("confidence") or {
-        "level": "低",
-        "score": 0.2,
-        "reasons": [
-            {
-                "factor": "数据完整性",
-                "direction": "负向",
-                "detail": "缺少结构化最终结论，置信度被下调。",
-            }
-        ],
-        "what_would_change": ["补充完整的多 Agent 输出"],
-    }
+    confidence_data = structured.get("confidence") if not live and synthesized else None
+    if confidence_data is None:
+        confidence_data = {
+            "level": "中" if synthesized else "证据不足",
+            "score": 0.6 if synthesized else 0,
+            "reasons": [
+                {
+                    "factor": "执行完整度", "direction": "已满足" if synthesized else "待补充",
+                    "detail": f"{len(completed)}/{len(AGENT_ORDER)} 个角色完成。",
+                },
+                {
+                    "factor": "来源覆盖", "direction": "已引用" if synthesized else "待补充",
+                    "detail": f"{len(primary)} 个基础角色提供原文链接，链接由模型提供，内容待核验。",
+                },
+            ],
+            "what_would_change": [] if synthesized else ["补齐基础角色及带原文链接的证据。"],
+        }
 
     data_sources = _models(DataSource, structured.get("data_sources", []))
     if data_mode in {"arti", "live"}:
@@ -105,7 +132,7 @@ def build_report(
                 name="ARTi · arti-chat",
                 kind="model",
                 as_of=as_of,
-                note="各 Agent 通过 ARTi 生成研究分析，引用来源见证据库。",
+                note="证据条目由 ARTi 提供，原文与引述内容尚未经独立核验。",
             )
         )
     if data_mode in {"live", "mock_fallback"} and market_data:
@@ -150,4 +177,5 @@ def build_report(
         dissent=_models(DissentTopic, structured.get("dissent", [])),
         data_sources=data_sources,
         agent_outputs=agent_outputs,
+        coverage=coverage,
     )

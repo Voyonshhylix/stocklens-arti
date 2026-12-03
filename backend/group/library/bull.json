@@ -1,0 +1,33 @@
+{
+  "checklist": [
+    "拆解需求增长与市场份额",
+    "给出看多成立的条件"
+  ],
+  "knowledge": [
+    {
+      "id": "method",
+      "keywords": [
+        "增长",
+        "需求",
+        "growth"
+      ],
+      "text": "软件生态与迁移成本可能帮助保留定价权。"
+    },
+    {
+      "id": "validation",
+      "keywords": [
+        "证据",
+        "假设",
+        "现金流",
+        "风险"
+      ],
+      "text": "观察推理负载是否带来持续付费以及部署是否延迟。"
+    }
+  ],
+  "sample": {
+    "id": "sample",
+    "label": "StockLens 本地 bull 示例",
+    "claim": "看多逻辑来自部署扩大与软件生态，取决于真实需求能否转化为采购。",
+    "example": true
+  }
+}
