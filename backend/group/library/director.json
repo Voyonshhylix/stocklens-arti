@@ -29,5 +29,18 @@
     "label": "StockLens 本地 director 示例",
     "claim": "形成有条件的判断，持续跟踪需求、回报率和估值。",
     "example": true
-  }
+  },
+  "skills": [
+    {
+      "name": "证据整合复核",
+      "keywords": [
+        "证据",
+        "复核"
+      ],
+      "checklist": [
+        "将假设对应到已登记证据",
+        "记录当前覆盖范围"
+      ]
+    }
+  ]
 }

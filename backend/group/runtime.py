@@ -13,17 +13,19 @@ from .context import (
     PROFILES, SPECIAL_TOOLS, AgentRegistry, KnowledgeRetriever, LocalTools,
     SessionMemory, SharedEvidenceStore, SkillLoader,
 )
-from .models import Message, ResearchReport, Result, Session, Task, UserMessage
+from .intent import select_desks
+from .models import Message, ResearchReport, ResearchTrace, Result, Session, Task, UserMessage
 from .providers import AgentRequest, LiveArtiProvider, MockProvider, Provider, ProviderError
 
 logger = logging.getLogger(__name__)
 FULL_PLAN = ("fundamental", "technical", "news", "bull", "bear", "risk", "director")
 REVIEWERS = ("risk", "director")
+MAX_ROUND_DELEGATIONS = 2
 
 
 class MessageRouter:
     def mentions(self, text: str) -> list[str]:
-        aliases = {alias: key for key, role in EXPERTS.items() for alias in (role.name, key, PROFILES[key][0])}
+        aliases = {alias: key for key, role in EXPERTS.items() for alias in (role.name, key, PROFILES[key].name)}
         names = "|".join(re.escape(alias) for alias in sorted(aliases, key=len, reverse=True))
         return list(dict.fromkeys(
             aliases[match.group(1)] for match in re.finditer(rf"@({names})(?![a-zA-Z0-9_])", text)
@@ -40,24 +42,29 @@ class MessageRouter:
         user = Message(author="user", kind="user", text=text, reply_to=payload.reply_to, mentions=mentions)
         group.messages.append(user)
         targets = mentions or ([replied_to.author] if replied_to and replied_to.author in EXPERTS else [])
-        plan = list(dict.fromkeys([*targets, *REVIEWERS])) if targets else list(FULL_PLAN)
-        plan = [key for key in plan if key not in REVIEWERS] + list(REVIEWERS)
+        targets = targets or select_desks(text)
+        plan = targets or list(FULL_PLAN)
         assignment = Message(
             author="director", kind="assignment", reply_to=user.id, mentions=plan,
-            text="按点名或回复安排专项研究，随后审议并更新报告。" if targets else
+            text="这轮交给相关专家。研究发布后会汇入报告。" if targets else
             "先拆分业务、技术和事件证据，再交由多空研究员辩论、风控审议并汇总。",
         )
         group.messages.append(assignment)
         question = text if replied_to is None else f"{text}\n回复内容：{replied_to.text[:900]}"
-        return [Task(agent=key, question=question, reply_to=assignment.id) for key in plan]
+        return [Task(agent=key, question=question, reply_to=assignment.id, round_id=assignment.id) for key in plan]
 
     def delegate(self, group: Session, task: Task, result: Result, reply_to: str) -> list[Task]:
         if not result.requests or task.depth >= 1:
             return []
         require_tool(task.agent, "delegate")
+        remaining = MAX_ROUND_DELEGATIONS - sum(
+            item.depth > 0 and item.round_id == task.round_id for item in group.tasks
+        )
         followups = []
         assigned = set()
         for request in result.requests:
+            if len(followups) >= remaining:
+                break
             target = request.agent
             if target not in EXPERTS or target in {task.agent, *REVIEWERS} or target in assigned:
                 continue
@@ -68,7 +75,7 @@ class MessageRouter:
             )
             group.messages.append(message)
             followups.append(Task(
-                agent=target, question=request.question, reply_to=message.id, depth=task.depth + 1,
+                agent=target, question=request.question, reply_to=message.id, depth=task.depth + 1, round_id=task.round_id,
             ))
         return followups
 
@@ -87,8 +94,8 @@ class AgentRuntime:
         tool = SPECIAL_TOOLS.get(task.agent)
         evidence = self.evidence.read(group, task.agent)
         request = AgentRequest(
-            symbol=group.symbol, task=task.model_copy(deep=True), system_prompt=role.prompt,
-            skill=self.skills.load(task.agent), knowledge=self.knowledge.retrieve(task.agent, task.question),
+            symbol=group.symbol, session_id=group.id, task=task.model_copy(deep=True), system_prompt=role.prompt,
+            skill=self.skills.load(task.agent, task.question), knowledge=self.knowledge.retrieve(task.agent, task.question),
             evidence=[item.model_copy() for item in evidence],
             private_notes=self.memory.read_private(group, task.agent),
             local_data=self.tools.execute(task.agent, tool) if tool and group.mode == "mock" else {},
@@ -99,6 +106,10 @@ class AgentRuntime:
             require_tool(task.agent, "delegate")
         allowed_refs = {item.id for item in evidence}
         result.refs = list(dict.fromkeys(ref for ref in result.refs if ref in allowed_refs))
+        result.trace = ResearchTrace(
+            skill=request.skill["name"], knowledge_ids=[passage["id"] for passage in request.knowledge],
+            tools_used=["shared_evidence", *([tool] if tool and request.local_data else [])],
+        )
         self.evidence.publish(group, task.agent, result.evidence)
         self.memory.remember(group, task.agent, task.question)
         return result
@@ -170,7 +181,7 @@ class GroupOrchestrator:
                     group.tasks.extend(followups)
                 await self.checkpoint(group)
         finally:
-            self.finish(group)
+            self.finish(group, [task.agent for task in plan if task.status == "done"])
             await asyncio.shield(self.checkpoint(group))
 
     @staticmethod
@@ -182,7 +193,7 @@ class GroupOrchestrator:
         ))
 
     @staticmethod
-    def finish(group: Session) -> None:
+    def finish(group: Session, updated: list[str]) -> None:
         gaps = [
             f"{EXPERTS[task.agent].name}：{task.error or '待处理'}"
             for task in group.tasks if task.status in {"failed", "blocked", "running", "queued"}
@@ -196,17 +207,20 @@ class GroupOrchestrator:
             f"当前已有 {len(group.outputs)}/7 位专家发布研究，登记 {len(group.evidence)} 条证据。"
             + (" 部分任务待补充。" if gaps else " 可按下方假设与条件继续验证。")
         )
-        if director:
+        if director and "director" in updated:
             summary += " " + director.summary
+        elif updated:
+            summary += " 本轮更新：" + "、".join(EXPERTS[key].name for key in dict.fromkeys(updated)) + "。"
         group.report = ResearchReport(
             version=version, partial=bool(gaps), summary=summary,
             findings={key: value.summary for key, value in group.outputs.items()},
             evidence_ids=list(group.evidence),
             assumptions=risk.assumptions if risk else [],
             invalidations=risk.invalidations if risk else [],
-            gaps=list(dict.fromkeys(gaps)),
+            gaps=list(dict.fromkeys(gaps)), updated_agents=list(dict.fromkeys(updated)),
         )
+        group.reports[version] = group.report
         group.status = "partial" if gaps else "complete"
         group.messages.append(Message(
-            author="director", kind="report", text=f"{'部分报告' if gaps else '研究报告'} · 第 {version} 版\n{summary}",
+            author="director", kind="report", report_version=version, text=f"{'部分报告' if gaps else '研究报告'} · 第 {version} 版\n{summary}",
         ))

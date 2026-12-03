@@ -25,6 +25,9 @@ async def demo_session() -> Session:
                 KnowledgeRetriever().retrieve(author, text), [], [], {}, {},
             ))
             result.summary = text
+            if author == "risk":
+                result.assumptions = ["采购兑现", "替代分流有限", "利润率稳定"]
+                result.invalidations = ["若多个核心客户下修外购指引，且库存或应收连续两期快于收入增长，重新评估。"]
             group.tasks.append(task)
             group.evidence.update({card.id: card for card in result.evidence})
             group.outputs[author] = result
@@ -47,6 +50,8 @@ async def demo_session() -> Session:
             "如果库存或应收增速连续两期超过营收增速，检查收入向现金流转化。",
             "如果主要场景出现价格下降且单位成本降幅不足，重估利润率与估值。",
         ],
-        gaps=[],
+        gaps=[], updated_agents=list(group.outputs),
     )
+    final.report_version = 1
+    group.reports[1] = group.report
     return group

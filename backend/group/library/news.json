@@ -28,6 +28,26 @@
     "id": "sample",
     "label": "StockLens 本地 news 示例",
     "claim": "把产品公告和实际收入确认分开，避免重复计入催化剂。",
-    "example": true
-  }
+    "example": true,
+    "event": {
+      "title": "新产品公告与交付观察",
+      "phase": "假定已发布 · 交付待确认",
+      "detail": "该情景用于核对公告、客户验收和收入确认之间的间隔。"
+    }
+  },
+  "skills": [
+    {
+      "name": "披露时间核对",
+      "keywords": [
+        "近期",
+        "最新",
+        "公告",
+        "news"
+      ],
+      "checklist": [
+        "区分披露时间和落地时间",
+        "检查是否转述同一事件"
+      ]
+    }
+  ]
 }

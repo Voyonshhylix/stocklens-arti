@@ -20,6 +20,7 @@ frontend/.env.*
 artifacts/runs/
 artifacts/reports/
 artifacts/groups/
+artifacts/arti-budget.sqlite3*
 artifacts/e2e/
 artifacts/e2e-*.log
 artifacts/*.png

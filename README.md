@@ -27,7 +27,7 @@ npm run dev --prefix frontend -- --host 127.0.0.1
 
 打开 [StockLens](http://127.0.0.1:5173)。首页提供完整 NVDA Demo，可点击「从头回放」，也可直接查看证据、图表和最终报告。
 
-点「进入 Mock 研究」并发送 `@看空研究员 请找出 NVDA 长期增长逻辑的盲点`。看空研究员会委托基本面专家补充证据，然后由风控和主管审议。点左侧任意专家可以填写点名，消息下的「回复」会将原消息关联到新任务。左栏的「新建研究群」可设置模拟 502 和调用上限。
+点「进入 Mock 研究」并发送 `@看空研究员 请找出 NVDA 长期增长逻辑的盲点`。缺少基本面证据时，看空研究员会委托基本面专家补充证据。专项结果随即进入新版本报告。可继续请风险专家复用群内证据。点头像打开专家主页，点成员旁的 @ 填写点名，使用「回复」关联原消息。左栏的「新建研究群」可设置模拟 502 和调用上限。
 
 经典报告工作台仍可从左栏进入，支持原分析记录、续跑、单角色重试和 HTML 导出。
 
@@ -39,7 +39,9 @@ npm run dev --prefix frontend -- --host 127.0.0.1
 | Mock | 后端编排角色、知识、权限、委派和检查点，Provider 生成可复现示例结果 | 0 |
 | Live | 部署者主动开启后，通过预算入口请求配置的 ARTI 模型 | 消耗启用者的请求额度，本次未联机验证 |
 
-Demo 和 Mock 的数字、研究证据与图表均标作示例。实时快照和报告显示研究进度、证据来源和请求次数。
+Demo 的研究素材标为示例，Mock 的研究结果与数据卡标为模拟。实时快照和报告显示研究进度、证据来源和请求次数。全局和会话的真实额度记录在本地 SQLite，重启后继续使用原额度。
+
+可直接阅读 [NVDA Demo 对话脚本](examples/nvda-demo.json) 和 [经典报告样例](sample_reports/NVDA.sample.json)。
 
 ## 验证
 
@@ -57,7 +59,8 @@ npm run build --prefix frontend
 - [架构与数据流](docs/ARCHITECTURE.md)
 - [七位专家与执行权限](docs/AGENTS.md)
 - [ARTI 集成与预算](docs/ARTI_INTEGRATION.md)
-- [零额度演示流程](docs/DEMO_SCRIPT.md)
+- [零额度演示流程](docs/DEMO_SCRIPT.md) 与 [操作录像](docs/media/stocklens-walkthrough.mp4)
+- [Agent Group 审计](docs/AGENT_GROUP_AUDIT.md) 与 [Live 最小验收方案](docs/LIVE_VALIDATION_PLAN.md)
 - [验收结果](docs/TEST_REPORT.md)
 - [示例与浏览器验收](examples/)
 - [FastAPI 本地 API 文档](http://127.0.0.1:8000/docs)

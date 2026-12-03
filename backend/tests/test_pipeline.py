@@ -27,9 +27,9 @@ def store(tmp_path):
 
 @pytest.fixture(autouse=True)
 def offline_settings(monkeypatch, store):
-    from backend.app.budget import BudgetManager
+    from backend.app.ledger import RequestLedger
     from backend.argi import transport
-    monkeypatch.setattr(transport, "live_budget", BudgetManager(24))
+    monkeypatch.setattr(transport, "live_budget", RequestLedger(store.root / "budget.db", 24, 24))
     monkeypatch.setenv("ARTI_ALLOW_LIVE", "false")
     config = replace(settings, mode="mock", arti_api_key="")
     monkeypatch.setattr(main, "settings", config)

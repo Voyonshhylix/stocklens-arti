@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import {
   ArrowDown, ArrowUpRight, AtSign, BookOpen, ChartNoAxesColumn, ChevronRight, CirclePlus,
   FileText, FlaskConical, Layers3, PanelRight, Play, Reply, RotateCcw, Send, UsersRound, X,
 } from 'lucide-react'
 import { request } from '../api'
-import type { Chart, Evidence, Expert, Group, Message, Task } from './types'
+import { EvidenceLink, Markdown, MessageText, ReportFile, ResearchCards } from './ChatContent'
+import { Avatar, ExpertProfile } from './ExpertProfile'
+import type { Expert, Group, GroupReport, Message, Task } from './types'
 import './group.css'
 
 const DEMO = 'nvda-demo'
@@ -36,73 +38,49 @@ function post<T>(path: string, body?: object) {
   })
 }
 
-function Avatar({ agent }: { agent?: Expert }) {
-  return <span className="gv-avatar" style={{ '--avatar': agent?.color || '#d4d7c1' } as CSSProperties}>
-    {agent?.avatar ?? '你'}
-  </span>
-}
-
-function Card({ evidence }: { evidence: Evidence }) {
-  return <a className="gv-evidence-card" href={evidence.source_url} target="_blank" rel="noreferrer">
-    <span className="gv-card-label"><BookOpen size={13} /> {evidence.example ? '示例证据' : '证据'} <ArrowUpRight size={13} /></span>
-    <strong>{evidence.claim}</strong>
-    <small>{evidence.source}</small>
-  </a>
-}
-
-function ChartCard({ chart }: { chart: Chart }) {
-  const scale = Math.max(...chart.values, 1)
-  return <figure className="gv-chart" aria-label={chart.title}>
-    <figcaption><ChartNoAxesColumn size={15} /> {chart.title} <small>示例数据 · {chart.unit}</small></figcaption>
-    <div className="gv-bars">
-      {chart.values.map((value, index) => <div key={chart.labels[index]}>
-        <strong>{value}</strong><span style={{ height: `${Math.max(2, 52 * value / scale)}px` }} />
-        <small>{chart.labels[index]}</small>
-      </div>)}
-    </div>
-  </figure>
-}
-
-function ChatMessage({ group, message, onReply, openReport }: {
-  group: Group; message: Message; onReply: (m: Message) => void; openReport: () => void
+function ChatMessage({ group, message, grouped, onReply, openReport, openProfile, jumpTo }: {
+  group: Group; message: Message; grouped: boolean; onReply: (m: Message) => void
+  openReport: (version?: number) => void; openProfile: (agent: Expert) => void; jumpTo: (id: string) => void
 }) {
   const author = group.agents.find(agent => agent.id === message.author)
   const parent = group.messages.find(item => item.id === message.reply_to)
   const parentName = group.agents.find(agent => agent.id === parent?.author)?.name || '你'
   const time = new Date(message.at).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit' })
-  return <article className={`gv-message gv-${message.kind}`} id={`message-${message.id}`}>
-    <Avatar agent={author} />
+  return <article className={`gv-message gv-${message.kind}${grouped ? ' gv-grouped' : ''}`} id={`message-${message.id}`}>
+    {grouped ? <span className="gv-avatar-spacer" /> : author ?
+      <button className="gv-avatar-button" aria-label={`查看${author.name}的专家主页`} onClick={() => openProfile(author)}><Avatar agent={author} /></button> :
+      <Avatar />}
     <div className="gv-message-content">
-      <div className="gv-author"><strong>{author?.name || '你'}</strong>{author && <span>{author.role}</span>}<time>{time}</time></div>
-      {parent && <button className="gv-reply-ref" onClick={() => document.getElementById(`message-${parent.id}`)?.scrollIntoView({ block: 'center' })}>
+      {!grouped && <div className="gv-author"><strong>{author?.name || '你'}</strong><span>{author?.role || '研究发起人'}</span><time dateTime={message.at}>{time}</time></div>}
+      {parent && <button className="gv-reply-ref" onClick={() => jumpTo(parent.id)}>
         <Reply size={13} /> {parentName} · {parent.text}
       </button>}
       <div className="gv-bubble">
         {message.kind === 'collaboration' && <span className="gv-card-label"><UsersRound size={14} /> 协作请求</span>}
-        <div className="gv-mentions">{message.mentions.map(id => <span key={id}>@{group.agents.find(a => a.id === id)?.role || id}</span>)}</div>
-        <p>{message.text}</p>
-        {message.result?.points.length ? <ul>{message.result.points.map((point, index) => <li key={index}>{point}</li>)}</ul> : null}
-        {message.result?.chart && <ChartCard chart={message.result.chart} />}
-        {message.result?.evidence.map(item => <Card key={item.id} evidence={item} />)}
-        {message.result?.refs.length ? <div className="gv-citations">引用证据 {message.result.refs.map((id, index) => {
-          const item = group.evidence[id]
-          return item && <a href={item.source_url} key={id} target="_blank" rel="noreferrer" title={item.claim}>[{index + 1}]</a>
-        })}</div> : null}
-        {message.kind === 'report' && <button className="gv-report-link" onClick={openReport}><FileText size={15} /> 查看报告 <ChevronRight size={15} /></button>}
+        {message.mentions.length > 0 && <div className="gv-mentions">{message.mentions.map(id => <span key={id}>@{group.agents.find(a => a.id === id)?.role || id}</span>)}</div>}
+        <MessageText text={message.text} />
+        {message.result && <ResearchCards result={message.result} group={group} />}
+        {message.kind === 'report' && <ReportFile message={message} onOpen={openReport} />}
       </div>
-      {group.mode !== 'demo' && <button className="gv-reply-button" onClick={() => onReply(message)}><Reply size={13} /> 回复</button>}
+      <div className="gv-msg-actions">
+        {group.mode !== 'demo' && <button className="gv-reply-button" onClick={() => onReply(message)}><Reply size={13} /> 回复</button>}
+        {grouped && <time dateTime={message.at}>{time}</time>}
+      </div>
     </div>
   </article>
 }
 
-function ReportPane({ group }: { group: Group }) {
-  const report = group.report
+function ReportPane({ group, report }: { group: Group; report: GroupReport | null }) {
   if (!report) return <p className="gv-empty">专家完成审议后，报告会出现在这里。</p>
   return <section className="gv-report-pane">
     <span className="gv-mode">{report.partial ? '部分报告' : '研究报告'} · 第 {report.version} 版</span>
     <h3>{group.symbol} 投资逻辑审议</h3>
-    <p>{report.summary}</p>
-    {Object.entries(report.findings).map(([id, text]) => <div key={id}>
+    <Markdown text={report.summary} />
+    {report.findings.bull && report.findings.bear && <section className="gv-debate" aria-label="多空观点对比">
+      <h4>多空观点对比</h4><div><section><strong>看多观点</strong><Markdown text={report.findings.bull} /></section>
+      <section><strong>看空观点</strong><Markdown text={report.findings.bear} /></section></div>
+    </section>}
+    {Object.entries(report.findings).filter(([id]) => !(report.findings.bull && report.findings.bear && (id === 'bull' || id === 'bear'))).map(([id, text]) => <div key={id}>
       <h4>{group.agents.find(agent => agent.id === id)?.role}</h4><p>{text}</p>
     </div>)}
     <h4>关键假设</h4>
@@ -111,7 +89,7 @@ function ReportPane({ group }: { group: Group }) {
     {report.invalidations.length ? <ul>{report.invalidations.map(item => <li key={item}>{item}</li>)}</ul> : <p>等待风控审议。</p>}
     {report.gaps.length > 0 && <><h4>待补充</h4><ul>{report.gaps.map(item => <li key={item}>{item}</li>)}</ul></>}
     <h4>证据溯源</h4>
-    {report.evidence_ids.map(id => group.evidence[id] && <Card key={id} evidence={group.evidence[id]} />)}
+    {report.evidence_ids.map(id => group.evidence[id] && <EvidenceLink key={id} evidence={group.evidence[id]} mode={group.mode} />)}
   </section>
 }
 
@@ -123,10 +101,14 @@ export default function GroupView() {
   const [side, setSide] = useState(() => window.innerWidth >= 1000)
   const [members, setMembers] = useState(false)
   const [library, setLibrary] = useState<'knowledge' | 'skill' | null>(null)
+  const [expert, setExpert] = useState<Expert | null>(null)
+  const [reportVersion, setReportVersion] = useState<number | null>(null)
   const [options, setOptions] = useState(false)
   const [limit, setLimit] = useState(40)
   const [fail, setFail] = useState('')
   const [notice, setNotice] = useState('')
+  const [connection, setConnection] = useState(false)
+  const [loadKey, setLoadKey] = useState(0)
   const [draft, setDraft] = useState('')
   const [reply, setReply] = useState<Message | null>(null)
   const [pending, setPending] = useState(false)
@@ -143,9 +125,13 @@ export default function GroupView() {
     request<Group>(selected === DEMO ? '/groups/demo' : `/groups/${selected}`)
       .then(apply).catch(error => { if (!disposed) setNotice(error.message) })
     const stream = selected === DEMO ? null : new EventSource(`/api/groups/${selected}/events`)
-    if (stream) stream.onmessage = event => apply(JSON.parse(event.data) as Group)
+    if (stream) {
+      stream.onopen = () => setConnection(false)
+      stream.onerror = () => { if (!disposed) setConnection(true) }
+      stream.onmessage = event => apply(JSON.parse(event.data) as Group)
+    }
     return () => { disposed = true; stream?.close() }
-  }, [selected])
+  }, [selected, loadKey])
 
   useEffect(() => {
     if (!group || group.mode !== 'demo' || visible >= group.messages.length) return
@@ -160,6 +146,9 @@ export default function GroupView() {
 
   const select = (id: string) => {
     setSelected(id)
+    setConnection(false)
+    setReportVersion(null)
+    setExpert(null)
     setNotice('')
     setReply(null)
     setDraft('')
@@ -225,12 +214,27 @@ export default function GroupView() {
   }
 
   const openPane = (next: Tab) => { setTab(next); setSide(true) }
+  const openReport = (version?: number) => { setReportVersion(version ?? null); openPane('report') }
+  const jumpTo = (id: string) => {
+    follow.current = false
+    setVisible(Infinity)
+    requestAnimationFrame(() => {
+      const message = document.getElementById(`message-${id}`)
+      message?.scrollIntoView({ block: 'center', behavior: 'instant' })
+      message?.animate([{ outline: '2px solid #5c9974' }, { outline: '2px solid transparent' }], 1100)
+    })
+  }
   const active = group?.active
   const ready = group && group.id === selected
   const completed = group?.tasks.filter(task => task.status === 'done').length || 0
   const interrupted = active && group?.tasks.some(task => task.status === 'running' || task.status === 'queued')
   const latest = new Map(group?.tasks.map(task => [task.agent, task]))
-  const retryable = group?.tasks.filter(task => task.status === 'failed' || (!active && ['running', 'queued'].includes(task.status))) ?? []
+  const remainingLiveBudget = group?.mode === 'live' && group.session_live_budget &&
+    group.session_live_budget.started < group.session_live_budget.limit &&
+    group.live_budget.started < group.live_budget.limit
+  const retryable = group?.tasks.filter(task => task.status === 'failed' ||
+    (!active && ['running', 'queued'].includes(task.status)) ||
+    (remainingLiveBudget && task.status === 'blocked')) ?? []
 
   return <div className={`gv-shell ${side ? 'gv-with-pane' : ''}`}>
     <aside className={`gv-sidebar ${members ? 'gv-menu-open' : ''}`}>
@@ -244,11 +248,14 @@ export default function GroupView() {
       </button>)}
       <div className="gv-side-heading">专家成员 <span>{group?.agents.length || 7}</span></div>
       <div className="gv-roster">
-        {group?.agents.map(agent => <button key={agent.id} onClick={() => addMention(agent)} aria-label={`@${agent.role}`}>
-          <Avatar agent={agent} />
-          <span><strong>{agent.name}</strong><small>{agent.role}</small></span>
-          <i className={`gv-dot ${latest.get(agent.id)?.status || 'idle'}`} title={statusLabel[latest.get(agent.id)?.status || 'idle']} />
-        </button>)}
+        {group?.agents.map(agent => <div className="gv-member" key={agent.id}>
+          <button className="gv-member-profile" onClick={() => setExpert(agent)} aria-label={`查看${agent.name}的成员资料`}>
+            <Avatar agent={agent} />
+            <span><strong>{agent.name}</strong><small>{agent.role}</small></span>
+            <i className={`gv-dot ${latest.get(agent.id)?.status || 'idle'}`} title={statusLabel[latest.get(agent.id)?.status || 'idle']} />
+          </button>
+          <button className="gv-member-mention" onClick={() => addMention(agent)} aria-label={`@${agent.role}`} title={`点名${agent.role}`}><AtSign size={14} /></button>
+        </div>)}
       </div>
       <div className="gv-resources">
         <button onClick={() => setLibrary(library === 'knowledge' ? null : 'knowledge')}><BookOpen size={17} /> 知识库 <ChevronRight size={15} /></button>
@@ -264,7 +271,10 @@ export default function GroupView() {
         <span className="gv-mode">{group ? modes[group.mode] : 'Demo 回放'}</span>
         <button className="gv-icon-button" title="切换研究面板" aria-label="切换研究面板" onClick={() => setSide(!side)}><PanelRight size={19} /></button>
       </header>
-      {notice && <div className="gv-notice" role="alert">{notice}<button aria-label="关闭提示" onClick={() => setNotice('')}><X size={15} /></button></div>}
+      {notice && <div className="gv-notice" role="alert">{notice}
+        {!ready && <button type="button" onClick={() => { setNotice(''); setLoadKey(key => key + 1) }}>重新加载</button>}
+        <button aria-label="关闭提示" onClick={() => setNotice('')}><X size={15} /></button></div>}
+      {connection && ready && <div className="gv-connection" role="status">正在重新连接研究进度…</div>}
       <div className="gv-transcript" ref={transcript} onScroll={() => {
         const el = transcript.current
         if (el) follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100
@@ -274,8 +284,14 @@ export default function GroupView() {
             <span>{group.symbol} <i /> 投资逻辑</span>
             {group.mode === 'demo' && <button onClick={() => { follow.current = true; setVisible(1); transcript.current?.scrollTo(0, 0) }}><Play size={14} /> 从头回放</button>}
           </div>
-          {group.messages.length ? group.messages.slice(0, visible).map(message =>
-            <ChatMessage key={message.id} group={group} message={message} onReply={setReply} openReport={() => openPane('report')} />)
+          {group.messages.length ? group.messages.slice(0, visible).map((message, index) => {
+            const previous = group.messages[index - 1]
+            const grouped = previous?.author === message.author &&
+              Math.abs(Date.parse(message.at) - Date.parse(previous.at)) <= 120000
+            return <ChatMessage key={message.id} group={group} message={message} grouped={grouped}
+              onReply={item => { setReply(item); input.current?.focus() }}
+              openReport={openReport} openProfile={setExpert} jumpTo={jumpTo} />
+          })
             : <div className="gv-start">
               <span className="gv-header-icon"><UsersRound size={24} /></span>
               <h2>向专家团发起研究</h2>
@@ -309,7 +325,7 @@ export default function GroupView() {
     {side && <aside className="gv-pane">
       <div className="gv-pane-header"><strong>研究面板</strong><button className="gv-icon-button" aria-label="收起研究面板" onClick={() => setSide(false)}><X size={17} /></button></div>
       <div className="gv-tabs" role="tablist">{(Object.keys(tabs) as Tab[]).map(key =>
-        <button role="tab" aria-selected={key === tab} key={key} onClick={() => setTab(key)}>{tabs[key]}</button>)}</div>
+        <button role="tab" aria-selected={key === tab} key={key} onClick={() => { if (key === 'report') setReportVersion(null); setTab(key) }}>{tabs[key]}</button>)}</div>
       {ready && <div className="gv-pane-body" role="tabpanel">
         {tab === 'progress' && <>
           <div className="gv-meter"><div><strong>任务完成</strong><span>{completed} / {group.tasks.length}</span></div>
@@ -318,6 +334,7 @@ export default function GroupView() {
           <div className="gv-budget"><small>真实 ARTI 请求</small><strong data-testid="live-count">{group.live_budget.started}</strong>
             {group.mode === 'mock' && <small>Mock 调用 <b>{group.simulated_used} / {group.simulated_limit}</b></small>}
           </div>
+          {group.mode === 'live' && group.session_live_budget && <p className="gv-session-budget">本群真实调用 {group.session_live_budget.started} / {group.session_live_budget.limit}</p>}
           <div className="gv-progress-list">{group.agents.map(agent => <div key={agent.id}>
             <Avatar agent={agent} /><span>{agent.role}</span>
             <small className={latest.get(agent.id)?.status || 'idle'}>{statusLabel[latest.get(agent.id)?.status || 'idle']}</small>
@@ -326,14 +343,18 @@ export default function GroupView() {
             <span>{group.agents.find(agent => agent.id === task.agent)?.role} · {task.error || '检查点待恢复'}</span>
             <button disabled={active || pending} onClick={() => void retry(task)}><RotateCcw size={14} /> 单独重试</button>
           </div>)}
-          {group.report && <button className="gv-report-link" onClick={() => setTab('report')}><FileText size={16} />{group.report.partial ? '查看部分报告' : '查看研究报告'} <ChevronRight size={14} /></button>}
+          {group.report && <button className="gv-report-link" onClick={() => openReport()}><FileText size={16} />{group.report.partial ? '查看部分报告' : '查看研究报告'} <ChevronRight size={14} /></button>}
         </>}
         {tab === 'evidence' && (Object.keys(group.evidence).length
-          ? Object.values(group.evidence).map(item => <Card key={item.id} evidence={item} />)
+          ? Object.values(group.evidence).map(item => <EvidenceLink key={item.id} evidence={item} mode={group.mode} />)
           : <p className="gv-empty">证据将随专家的研究发布。</p>)}
-        {tab === 'report' && <ReportPane group={group} />}
+        {tab === 'report' && <ReportPane group={group} report={reportVersion === null ? group.report : group.reports[reportVersion] || group.report} />}
       </div>}
     </aside>}
+    {expert && ready && <ExpertProfile expert={expert} group={group} task={latest.get(expert.id)}
+      status={statusLabel[latest.get(expert.id)?.status || 'idle']} onClose={() => setExpert(null)}
+      onMention={() => { setExpert(null); setMembers(false); addMention(expert) }}
+      onContribution={id => { setExpert(null); setMembers(false); jumpTo(id) }} />}
     {options && <div className="gv-overlay" onClick={() => setOptions(false)}>
       <section className="gv-dialog" role="dialog" aria-modal="true" aria-label="新建 Mock 研究群" onClick={event => event.stopPropagation()}>
         <header><h2>新建 Mock 研究群</h2><button className="gv-icon-button" aria-label="关闭" onClick={() => setOptions(false)}><X size={19} /></button></header>

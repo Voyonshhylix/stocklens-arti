@@ -36,6 +36,30 @@ class Delegation(BaseModel):
     question: str = Field(min_length=1, max_length=400)
 
 
+class Metric(BaseModel):
+    label: str
+    value: str
+    unit: str = ""
+
+
+class FinancialCard(BaseModel):
+    title: str
+    period: str
+    metrics: list[Metric]
+
+
+class EventCard(BaseModel):
+    title: str
+    phase: str
+    detail: str
+
+
+class ResearchTrace(BaseModel):
+    skill: str
+    knowledge_ids: list[str]
+    tools_used: list[str]
+
+
 class Result(BaseModel):
     summary: str = Field(min_length=1, max_length=1200)
     points: list[str] = Field(default_factory=list, max_length=8)
@@ -43,6 +67,9 @@ class Result(BaseModel):
     refs: list[str] = Field(default_factory=list, max_length=12)
     requests: list[Delegation] = Field(default_factory=list, max_length=2)
     chart: Chart | None = None
+    financials: FinancialCard | None = None
+    event: EventCard | None = None
+    trace: ResearchTrace | None = None
     assumptions: list[str] = Field(default_factory=list, max_length=8)
     invalidations: list[str] = Field(default_factory=list, max_length=8)
 
@@ -53,6 +80,7 @@ class Task(BaseModel):
     question: str
     reply_to: str
     depth: int = 0
+    round_id: str = ""
     status: Literal["queued", "running", "done", "failed", "blocked"] = "queued"
     attempts: int = 0
     error: str = ""
@@ -67,6 +95,7 @@ class Message(BaseModel):
     reply_to: str | None = None
     mentions: list[str] = Field(default_factory=list)
     result: Result | None = None
+    report_version: int | None = None
 
 
 class ResearchReport(BaseModel):
@@ -78,6 +107,7 @@ class ResearchReport(BaseModel):
     assumptions: list[str]
     invalidations: list[str]
     gaps: list[str]
+    updated_agents: list[str] = Field(default_factory=list)
 
 
 class Session(BaseModel):
@@ -89,6 +119,7 @@ class Session(BaseModel):
     tasks: list[Task] = Field(default_factory=list)
     evidence: dict[str, EvidenceCard] = Field(default_factory=dict)
     report: ResearchReport | None = None
+    reports: dict[int, ResearchReport] = Field(default_factory=dict)
     version: int = 0
     outputs: dict[str, Result] = Field(default_factory=dict)
     private_notes: dict[str, list[str]] = Field(default_factory=dict)

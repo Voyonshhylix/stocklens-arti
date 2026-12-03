@@ -14,7 +14,7 @@ from backend.app.events import hub
 from backend.app.storage import JsonStore
 from backend.argi import transport
 
-from .context import AgentRegistry, SessionMemory, read_role
+from .context import AgentRegistry, SessionMemory, SkillLoader, read_role
 from .demo import demo_session
 from .models import CreateGroup, Session, Task, UserMessage
 from .runtime import GroupOrchestrator
@@ -42,6 +42,7 @@ async def snapshot(group: Session) -> dict:
         "agents": AgentRegistry().roster(),
         "active": group.status == "running" and group.id in active,
         "live_budget": asdict(await transport.live_budget.snapshot()),
+        "session_live_budget": asdict(await transport.live_budget.snapshot(group.id)) if group.mode == "live" else None,
     }
 
 
@@ -81,12 +82,23 @@ async def demo() -> dict:
 @router.get("/library/{agent}", response_class=HTMLResponse)
 async def library(agent: str) -> str:
     try:
-        role = AgentRegistry().get(agent)
+        profile = AgentRegistry().public_profile(agent)
         content = read_role(agent)
     except KeyError:
         raise HTTPException(404, "知识库条目不存在。") from None
     escape = html.escape
-    items = "".join(f"<li>{escape(item)}</li>" for item in content["checklist"])
+    items = "".join(
+        f"<h3>{escape(skill['name'])}</h3><ul>"
+        + "".join(f"<li>{escape(item)}</li>" for item in skill["checklist"]) + "</ul>"
+        for skill in SkillLoader().list(agent)
+    )
+    sample = content["sample"]
+    details = "".join(
+        f"<p>{escape(item['label'])}：{escape(item['value'])} {escape(item['unit'])}</p>"
+        for item in sample.get("financials", {}).get("metrics", [])
+    )
+    if sample.get("event"):
+        details += f"<p>{escape(sample['event']['phase'])}。{escape(sample['event']['detail'])}</p>"
     passages = "".join(
         f'<p id="{escape(item["id"])}">{escape(item["text"])}</p>' for item in content["knowledge"]
     )
@@ -94,9 +106,9 @@ async def library(agent: str) -> str:
         '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
         '<title>StockLens · 知识库与 Skills</title><style>body{font:17px/1.7 system-ui;max-width:52rem;margin:4rem auto;padding:0 1rem}'
         ':target{background:#dcf7eb}</style>'
-        f'<h1>{escape(role.name)}</h1><p>{escape(role.prompt)}</p>'
-        f'<h2 id="skill">Skill</h2><ul>{items}</ul><h2>本地知识库</h2>{passages}'
-        f'<h2 id="sample">示例证据</h2><p>{escape(content["sample"]["claim"])}</p>'
+        f'<h1>{escape(profile["role"])}</h1><p>{escape(profile["scope"])}</p>'
+        f'<h2 id="skill">Skill</h2>{items}<h2>本地知识库</h2>{passages}'
+        f'<h2 id="sample">示例证据</h2><p>{escape(sample["claim"])}</p>{details}'
         '<p>来源为 StockLens 随附的合成案例和研究方法，不代表已核验行情、财报或投资结论。</p></html>'
     )
 
@@ -140,8 +152,15 @@ async def retry(group_id: str, task_id: str, request: Request) -> dict:
     group = get_group(request, group_id)
     require_idle(group)
     task = next((item for item in group.tasks if item.id == task_id), None)
-    if not task or task.status not in {"failed", "running", "queued"}:
+    retry_statuses = {"failed", "running", "queued"}
+    if group.mode == "live":
+        retry_statuses.add("blocked")
+    if not task or task.status not in retry_statuses:
         raise HTTPException(409, "该任务不可重试。")
+    if task.status == "blocked":
+        budgets = (await transport.live_budget.snapshot(), await transport.live_budget.snapshot(group.id))
+        if any(item.started >= item.limit for item in budgets):
+            raise HTTPException(409, "真实请求仍受预算限制。")
     pending = [item for item in group.tasks if item.status in {"queued", "running"} and item.id != task_id]
     task.status = "queued"
     start(group, [task, *pending], orchestrator(request))

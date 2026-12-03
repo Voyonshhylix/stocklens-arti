@@ -79,7 +79,6 @@ body:has(.gv-shell) { margin: 0; background: #f7f7ef; }
 .gv-evidence-card:hover { background: #eaf5ed; }
 .gv-evidence-card small, .gv-chart small { color: var(--muted); font-size: 11px; }
 .gv-evidence-card strong { font-size: 13px; }
-.gv-evidence-card .gv-card-label svg:last-child { margin-left: auto; }
 .gv-citations { margin-top: 7px; color: var(--muted); font-size: 11px; }
 .gv-citations a { margin-left: 5px; color: #226b49; text-decoration: underline; }
 .gv-chart { margin: 9px 0 0; background: #f1f6ef; border: 1px solid var(--line); padding: 11px; border-radius: 8px; }
@@ -153,4 +152,62 @@ body:has(.gv-shell) { margin: 0; background: #f7f7ef; }
   .gv-sidebar { display: none; position: fixed; inset: 64px auto 0 0; width: 230px; z-index: 12; box-shadow: 4px 0 20px #142e2350; }
   .gv-sidebar.gv-menu-open { display: block; }
   .gv-demo-actions small { max-width: 132px; }
+}
+
+
+/* A compact chat timeline with inspectable research attachments. */
+.gv-avatar-button { border: 0; background: none; padding: 0; align-self: start; border-radius: 11px; }
+.gv-avatar-button:hover { outline: 2px solid #7cad91; outline-offset: 2px; }
+.gv-avatar-spacer { width: 34px; flex: none; }
+.gv-message.gv-grouped { margin-top: -10px; }
+.gv-grouped .gv-bubble { border-radius: 12px; }
+.gv-msg-actions { display: flex; justify-content: space-between; align-items: center; }
+.gv-msg-actions time { margin-left: auto; font-size: 11px; color: var(--muted); }
+.gv-member { display: flex; align-items: center; }
+.gv-roster .gv-member-profile { flex: 1; min-width: 0; }
+.gv-roster .gv-member-mention { width: auto; padding: 6px; flex: none; color: #b1cdbd; }
+.gv-rich-text { min-width: 0; overflow-wrap: anywhere; }
+.gv-rich-text p + p { margin-top: 6px; }
+.gv-rich-text ol { margin: 4px 0; padding-left: 22px; }
+.gv-rich-text a, .gv-data-card > a { color: #276549; text-decoration: underline; text-underline-offset: 2px; }
+.gv-rich-text code, .gv-rich-text mark { background: #e0efe5; color: #1b6246; border-radius: 5px; padding: 1px 4px; }
+.gv-text-fold summary, .gv-findings summary, .gv-profile details summary, .gv-reference-cards summary { cursor: pointer; color: #375e4c; }
+.gv-text-fold summary { overflow-wrap: anywhere; }
+.gv-text-fold summary span { color: #236446; font-weight: 700; }
+.gv-findings, .gv-reference-cards { margin-top: 8px; }
+.gv-data-card { display: grid; gap: 5px; padding: 10px; margin-top: 8px; border: 1px solid var(--line); background: #f5f9f3; border-radius: 8px; }
+.gv-data-card > small, .gv-data-card dd small { color: var(--muted); font-size: 11px; }
+.gv-data-card dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 0; }
+.gv-data-card dt { color: var(--muted); font-size: 11px; }
+.gv-data-card dd { margin: 0; font-size: 15px; font-weight: 700; }
+.gv-data-card > a { font-size: 12px; justify-self: start; }
+.gv-risk-card { background: #fff8e7; border-color: #eee1b8; }
+.gv-risk-card ul { margin-top: 0; }
+.gv-report-file { width: 100%; margin-top: 8px; display: flex; gap: 9px; align-items: center; text-align: left; padding: 8px; background: #fbfff8; border: 1px solid #cfe2d3; border-radius: 9px; color: #285b40; }
+.gv-report-file:hover { background: #e5f3e8; }
+.gv-report-file small, .gv-report-file strong { display: block; }
+.gv-report-file small, .gv-report-file > span:last-child { font-size: 11px; color: var(--muted); }
+.gv-report-file > span:last-child { margin-left: auto; white-space: nowrap; }
+.gv-file-icon { display: grid; place-items: center; background: #def0e2; width: 33px; height: 36px; border-radius: 7px; flex: none; }
+.gv-debate > div { display: grid; gap: 6px; }
+.gv-debate section { background: #ecf6eb; border: 1px solid #d7e9d8; padding: 7px; border-radius: 8px; }
+.gv-debate section + section { background: #fff1eb; border-color: #efdcd3; }
+.gv-profile { width: min(100%, 510px); }
+.gv-profile header { justify-content: flex-start; gap: 11px; }
+.gv-profile header p, .gv-profile p { margin: 0; }
+.gv-profile header .gv-avatar { width: 45px; height: 45px; font-size: 14px; }
+.gv-profile header .gv-icon-button { align-self: flex-start; margin-left: auto; }
+.gv-profile h3 { font-size: 14px; margin: 0 0 5px; display: flex; gap: 6px; align-items: center; }
+.gv-profile section { border-top: 1px solid var(--line); padding-top: 8px; }
+.gv-profile-scope { display: flex; gap: 7px; flex-wrap: wrap; font-size: 13px; }
+.gv-profile-tools { display: flex; gap: 5px; flex-wrap: wrap; }
+.gv-profile-tools span { border-radius: 7px; padding: 3px 7px; background: #e7f1e8; font-size: 11px; }
+.gv-profile-contribution { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 6px; margin-top: 5px; text-align: left; border: 1px solid var(--line); background: #fbfff8; padding: 5px 7px; border-radius: 7px; color: var(--ink); }
+.gv-profile-contribution svg { flex: none; }
+.gv-connection, .gv-session-budget { color: #345c47; font-size: 12px; padding: 4px 12px; background: #e8f2e9; }
+@media (max-width: 650px) {
+  .gv-avatar-spacer { width: 28px; }
+  .gv-message > .gv-avatar, .gv-avatar-button > .gv-avatar { width: 28px; height: 28px; border-radius: 8px; }
+  .gv-message { gap: 7px; }
+  .gv-profile { max-height: 88dvh; }
 }
