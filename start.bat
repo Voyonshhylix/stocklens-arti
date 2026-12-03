@@ -23,5 +23,5 @@ start "StockLens Web" cmd /k "cd /d %~dp0frontend && npm run dev"
 echo.
 echo 前端: http://localhost:5173
 echo 后端: http://localhost:8000/docs
-echo 在根目录 .env 中配置 ARTI_API_KEY 即可启用 ARTi。
+echo 首页可直接回放 NVDA 示例，也可以进入 Mock 群组研究。
 pause

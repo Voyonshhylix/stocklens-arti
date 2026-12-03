@@ -19,6 +19,9 @@ frontend/.env.*
 # 运行产物（样例报告保留）
 artifacts/runs/
 artifacts/reports/
+artifacts/groups/
+artifacts/e2e/
+artifacts/e2e-*.log
 artifacts/*.png
 !artifacts/.gitkeep
 

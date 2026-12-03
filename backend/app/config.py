@@ -60,6 +60,7 @@ class Settings:
     arti_timeout: float
     arti_max_retries: int
     artifacts_dir: Path
+    arti_auto_retries: int = 0
 
     @property
     def is_live(self) -> bool:
@@ -90,7 +91,7 @@ def load_settings() -> Settings:
         artifacts = ROOT / artifacts
 
     return Settings(
-        mode=_env("STOCKLENS_MODE", "live" if _env("ARTI_API_KEY") else "mock"),
+        mode=_env("STOCKLENS_MODE", "mock"),
         arti_api_key=_env("ARTI_API_KEY"),
         arti_base_url=_env("ARTI_BASE_URL").rstrip("/"),
         arti_endpoints=endpoints,
@@ -99,6 +100,7 @@ def load_settings() -> Settings:
         arti_timeout=_env_float("ARTI_TIMEOUT_SECONDS", 10.0),
         arti_max_retries=_env_int("ARTI_MAX_RETRIES", 2),
         artifacts_dir=artifacts,
+        arti_auto_retries=max(0, min(1, _env_int("ARTI_AGENT_AUTO_RETRIES", 0))),
     )
 
 

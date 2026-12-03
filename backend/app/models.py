@@ -13,13 +13,18 @@ class AgentStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    SKIPPED = "skipped"
 
 
 class RunStatus(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
+    PARTIAL = "partial"
     FAILED = "failed"
+
+
+TERMINAL_RUN_STATUSES = {RunStatus.COMPLETED, RunStatus.PARTIAL, RunStatus.FAILED}
 
 
 class Stance(str, Enum):
@@ -36,6 +41,7 @@ class Evidence(BaseModel):
     as_of: str
     url: str = ""
     strength: str = "中"
+    source_agent: str = ""
 
 
 class AgentMessage(BaseModel):
@@ -45,10 +51,13 @@ class AgentMessage(BaseModel):
     summary: str = ""
     points: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
+    evidence_refs: list[str] = Field(default_factory=list)
     structured: dict[str, Any] = Field(default_factory=dict)
     started_at: str = ""
     finished_at: str = ""
     error: str = ""
+    error_code: str = ""
+    attempts: int = 0
 
 
 class AnalyzeRequest(BaseModel):
@@ -105,6 +114,15 @@ class DataSource(BaseModel):
     note: str = ""
 
 
+class ReportCoverage(BaseModel):
+    synthesized: bool
+    completed_agents: int
+    total_agents: int
+    missing_agents: list[str]
+    linked_evidence: int
+    sourced_primary_agents: int
+
+
 class Report(BaseModel):
     run_id: str
     symbol: str
@@ -126,6 +144,7 @@ class Report(BaseModel):
     dissent: list[DissentTopic] = Field(default_factory=list)
     data_sources: list[DataSource] = Field(default_factory=list)
     agent_outputs: list[AgentMessage] = Field(default_factory=list)
+    coverage: ReportCoverage | None = None
 
 
 class AnalysisRun(BaseModel):
@@ -141,5 +160,6 @@ class AnalysisRun(BaseModel):
     updated_at: str
     error: str = ""
     data_mode: str = "mock"
+    market_data: dict[str, Any] = Field(default_factory=dict)
     agent_outputs: list[AgentMessage] = Field(default_factory=list)
     report: Report | None = None

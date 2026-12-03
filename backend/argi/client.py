@@ -15,7 +15,9 @@ from typing import Any
 
 import httpx
 
+from ..app.budget import BudgetExhausted
 from ..app.config import Settings, settings
+from .transport import LiveDisabled, live_allowed, request_json
 
 logger = logging.getLogger("stocklens.arti")
 
@@ -56,12 +58,12 @@ class ArtiClient(BaseArtiClient):
 
     @property
     def mode(self) -> str:
-        if self.config.is_live and self.config.arti_configured:
+        if self._is_configured():
             return "live"
         return "mock"
 
     def _is_configured(self) -> bool:
-        return self.config.is_live and self.config.arti_configured
+        return self.config.is_live and self.config.arti_configured and live_allowed()
 
     def _headers(self) -> dict[str, str]:
         scheme = self.config.arti_auth_scheme.strip()
@@ -103,18 +105,14 @@ class ArtiClient(BaseArtiClient):
         for attempt in range(self.config.arti_max_retries + 1):
             try:
                 async with httpx.AsyncClient(timeout=self.config.arti_timeout) as client:
-                    response = await client.get(url, params=params, headers=headers)
-
-                if response.status_code == 429 or 500 <= response.status_code < 600:
-                    raise ArtiRequestError(f"ARTi 返回 HTTP {response.status_code}")
-                response.raise_for_status()
-
-                payload = response.json()
-                if not isinstance(payload, dict):
-                    raise ArtiRequestError("ARTi 响应不是 JSON 对象")
+                    payload = await request_json(
+                        client, "GET", url, retry=attempt > 0, params=params, headers=headers,
+                    )
                 logger.info("ARTi 请求成功 endpoint=%s attempt=%s", endpoint, attempt + 1)
                 return payload
 
+            except (BudgetExhausted, LiveDisabled) as exc:
+                raise ArtiRequestError(str(exc)) from None
             except (httpx.HTTPError, ValueError, ArtiRequestError) as exc:
                 last_error = exc
                 logger.warning(

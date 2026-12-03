@@ -1,0 +1,33 @@
+{
+  "checklist": [
+    "核对一手披露",
+    "区分公告日期和落地日期"
+  ],
+  "knowledge": [
+    {
+      "id": "method",
+      "keywords": [
+        "增长",
+        "需求",
+        "growth"
+      ],
+      "text": "产品发布和正式交付存在时间差。"
+    },
+    {
+      "id": "validation",
+      "keywords": [
+        "证据",
+        "假设",
+        "现金流",
+        "风险"
+      ],
+      "text": "沿公告、实际交付和财务披露核对同一事件。"
+    }
+  ],
+  "sample": {
+    "id": "sample",
+    "label": "StockLens 本地 news 示例",
+    "claim": "把产品公告和实际收入确认分开，避免重复计入催化剂。",
+    "example": true
+  }
+}

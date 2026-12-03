@@ -159,7 +159,7 @@ export default function AnalyzeView({ config, onStarted }: Props) {
           </div>
           <div className="history-tools">
             <label className="search-field"><Search size={16} /><input aria-label="搜索研究记录" placeholder="搜索股票代码" value={query} onChange={e => setQuery(e.target.value)} /></label>
-            <select aria-label="筛选任务状态" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">全部状态</option><option value="completed">已完成</option><option value="running">进行中</option><option value="failed">失败</option></select>
+            <select aria-label="筛选任务状态" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">全部状态</option><option value="completed">已完成</option><option value="partial">部分完成</option><option value="running">进行中</option><option value="failed">失败</option></select>
           </div>
           {historyError && <div className="inline-error" role="alert">{historyError}</div>}
           {recent.length === 0 ? (
@@ -179,8 +179,7 @@ export default function AnalyzeView({ config, onStarted }: Props) {
                       <small>{run.market} · {run.as_of}</small>
                     </div>
                     <div className="run-meta">
-                      <span className={`status-dot ${run.status}`}>{{completed: '已完成', running: '进行中', pending: '等待中', failed: '失败'}[run.status]}</span>
-                      <span>{run.progress}%</span>
+                      <span className={`status-dot ${run.status}`}>{{completed: '已完成', partial: '部分完成', running: run.active ? '进行中' : '已中断', pending: '等待中', failed: '失败'}[run.status]}</span>
                     </div>
                     <div className="mini-bar"><i style={{ width: `${run.progress}%` }} /></div>
                     <div className="run-id">{run.run_id}</div>

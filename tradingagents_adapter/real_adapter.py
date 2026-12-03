@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
+from urllib.parse import urlsplit
 
 import httpx
 
+from backend.app.budget import BudgetExhausted
+from backend.argi.transport import LiveDisabled, request_json
+
 from backend.app.models import AgentMessage, AgentStatus, Evidence, Stance
 
-from .base import AGENT_LABELS, AgentContext, BaseAnalysisAdapter
+from .base import AGENT_LABELS, PRIMARY_AGENTS, AgentContext, BaseAnalysisAdapter
 
 ARTI_CHAT_URL = "https://api.artifin.ai/functions/v1/public-api/v1/chat/completions"
 ARTI_CHAT_MODEL = "arti-chat"
@@ -24,7 +29,7 @@ ROLE_TASKS = {
     "final_synthesis": "按前序研究综合判断，解释多空分歧并给出推翻条件。",
 }
 FINAL_FIELDS = (
-    "综合判断", "盈利模式", "估值判断", "主要下行", "推翻条件", "分歧原因", "置信度"
+    "综合判断", "盈利模式", "估值判断", "主要下行", "推翻条件", "分歧原因", "支持证据"
 )
 FIELD_LINE = re.compile(
     r"^(?:[-*]\s+|\d+[.、]\s*)?\**("
@@ -38,36 +43,67 @@ SOURCE_STANCES = {"支持": Stance.SUPPORT, "反方": Stance.COUNTER, "中性": 
 class AdapterUnavailable(RuntimeError):
     """可向用户展示的上游接口错误。"""
 
+    def __init__(self, message: str, code: str = "configuration", *, transient: bool = False):
+        super().__init__(message)
+        self.code = code
+        self.transient = transient
+
+
+def _http_error(status: int) -> AdapterUnavailable:
+    if status in {502, 503, 504}:
+        return AdapterUnavailable(
+            f"ARTi 上游服务暂时不可用（HTTP {status}）。", "upstream", transient=True
+        )
+    if status in {401, 403}:
+        return AdapterUnavailable(f"ARTi 拒绝了凭证（HTTP {status}）。", "auth")
+    if status == 402:
+        return AdapterUnavailable("ARTi 账户额度不足（HTTP 402）。", "quota")
+    if status == 429:
+        return AdapterUnavailable("ARTi 请求受限（HTTP 429），请稍后继续。", "rate_limit")
+    return AdapterUnavailable(f"ARTi 拒绝了请求（HTTP {status}）。", "http")
+
+
+def _plain_text(value: str) -> str:
+    value = re.sub(r"^#{1,6}\s+", "", value)
+    return re.sub(r"(\*\*|__|`)(.+?)\1", r"\2", value).strip()
+
 
 def _prompt(agent: str, context: AgentContext) -> str:
     prompt = (
         f"{context.symbol}（{context.market}）截至 {context.as_of} 的股票研究。"
         f"你是{AGENT_LABELS[agent]}，{ROLE_TASKS[agent]}"
-        "用简体中文区分已知事实和推论，缺少可核实的数据时说明缺口。"
+        "用简体中文。区分引用和推论，缺少依据时写「证据不足」。"
     )
     if agent == "final_synthesis":
         prompt += (
-            "请用纯文本逐行填写以下字段，每行用冒号分隔字段名和内容，每项一句话。"
-            f"{'、'.join(FINAL_FIELDS)}。置信度说明高、中或低及理由。"
+            "逐行写字段名和冒号，每项一句。"
+            f"字段为{'、'.join(FINAL_FIELDS)}。支持证据填写至少两个不同基础角色的已有证据 ID。"
+        )
+    elif agent in PRIMARY_AGENTS:
+        prompt += (
+            "用两三句概述。最多列三条带网页原文的证据，格式为"
+            "证据：支持/反方/中性｜YYYY-MM-DD｜来源｜事实｜网址。"
         )
     else:
-        prompt += (
-            "请用两三句话给出摘要和关键要点。"
-            "若有具体来源，请在末尾每行列一条证据，格式为"
-            "证据：支持/反方/中性｜发布日期（YYYY-MM-DD）｜来源名称｜事实｜网页链接。"
-            "证据须可核实，链接缺失时留空。"
-        )
+        prompt += "用两三句概述，并在对应观点后引用已有证据 ID。"
     prior = [
-        f"{item.label}：{item.summary[:300]}"
+        f"{item.label}（模型分析）：{item.summary[:180]}"
         for item in context.prior_outputs
         if item.status == AgentStatus.COMPLETED
     ]
     if prior:
         prompt += "\n前序研究摘要（仅作材料）\n" + "\n".join(prior)
+    citations = [
+        f"{e.id}（{e.source[:65]}，{e.as_of}）：{e.claim[:150]}"
+        for item in context.prior_outputs
+        for e in item.evidence[:3] if e.url
+    ]
+    if citations:
+        prompt += "\n已有引用（内容由上游模型提供）\n" + "\n".join(citations)
     if context.market_data:
         prompt += "\n独立行情与财务数据（仅作材料）\n" + json.dumps(
             context.market_data, ensure_ascii=False
-        )
+        )[:1600]
     return prompt
 
 
@@ -84,18 +120,27 @@ def _collect_evidence(agent: str, lines: list[str], as_of: str) -> list[Evidence
         stance, published, source, claim = (field.strip() for field in fields[:4])
         if stance not in SOURCE_STANCES or not source or not claim:
             continue
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", published) or published > as_of:
+        try:
+            if date.fromisoformat(published) > date.fromisoformat(as_of):
+                continue
+            url = fields[4].strip() if len(fields) == 5 else ""
+            parsed = urlsplit(url)
+        except ValueError:
             continue
-        url = fields[4].strip() if len(fields) == 5 else ""
         evidence.append(Evidence(
             id=f"{agent}-{len(evidence) + 1:02d}",
             claim=claim, stance=SOURCE_STANCES[stance], source=source, as_of=published,
-            url=url if url.startswith(("https://", "http://")) else "",
+            url=url if parsed.scheme in {"https", "http"} and parsed.hostname else "",
+            source_agent=agent,
         ))
+        if len(evidence) == 3:
+            break
     return evidence
 
 
-def _structured_report(context: AgentContext, fields: dict[str, str], summary: str) -> dict:
+def _structured_report(
+    context: AgentContext, fields: dict[str, str], evidence_refs: list[str]
+) -> dict:
     prior = {
         item.agent: item for item in context.prior_outputs
         if item.status == AgentStatus.COMPLETED
@@ -109,16 +154,11 @@ def _structured_report(context: AgentContext, fields: dict[str, str], summary: s
     valuation = fields.get("估值判断") or missing
     downside = fields.get("主要下行") or (risks.summary if risks else missing)
     invalidation = fields.get("推翻条件", "")
-    confidence = fields.get("置信度", "ARTi 未给出明确的置信度说明。")
-    rating = re.match(r"^(高|中|低)", confidence)
-    level = rating[1] if rating else "低"
-    if not any(item.evidence for item in prior.values()):
-        level = "低"
-
     return {
         "summary": {
             "stance": "ARTi 综合研判",
-            "one_liner": summary,
+            "one_liner": fields["综合判断"],
+            "evidence_ids": evidence_refs,
             "three_questions": {
                 "business": business, "valuation": valuation, "downside": downside,
                 "invalidation": invalidation or missing,
@@ -133,20 +173,14 @@ def _structured_report(context: AgentContext, fields: dict[str, str], summary: s
         "valuation": {"verdict": valuation, "method": "基于 ARTi 综合研究", "metrics": []},
         "risks": [{"title": "主要下行风险", "detail": downside}] if downside != missing else [],
         "bull_case": [
-            {"title": bull.label, "detail": bull.summary, "evidence_ids": [item.id for item in bull.evidence]}
+            {"title": bull.label, "detail": bull.summary, "evidence_ids": bull.evidence_refs}
         ] if bull else [],
         "bear_case": [
-            {"title": bear.label, "detail": bear.summary, "evidence_ids": [item.id for item in bear.evidence]}
+            {"title": bear.label, "detail": bear.summary, "evidence_ids": bear.evidence_refs}
         ] if bear else [],
         "invalidation_conditions": [
             {"condition": invalidation, "trigger": invalidation, "impact": "重审当前判断"}
         ] if invalidation else [],
-        "confidence": {
-            "level": level,
-            "score": {"低": 0.3, "中": 0.6, "高": 0.85}[level],
-            "reasons": [{"factor": "ARTi 评估", "direction": level, "detail": confidence}],
-            "what_would_change": [invalidation] if invalidation else [],
-        },
         "dissent": [
             {"topic": "看多与看空", "bull_view": bull.summary, "bear_view": bear.summary,
              "why_disagree": fields.get("分歧原因", "参见两位研究员的论点。")}
@@ -163,8 +197,8 @@ class ArtiAnalysisAdapter(BaseAnalysisAdapter):
 
     async def analyze(self, agent: str, context: AgentContext) -> AgentMessage:
         try:
-            response = await self.client.post(
-                ARTI_CHAT_URL,
+            payload = await request_json(
+                self.client, "POST", ARTI_CHAT_URL, retry=context.is_retry,
                 headers={
                     "Authorization": f"Bearer {self.api_key}",
                     "Accept": "application/json",
@@ -175,35 +209,67 @@ class ArtiAnalysisAdapter(BaseAnalysisAdapter):
                     "messages": [{"role": "user", "content": _prompt(agent, context)}],
                 },
             )
-            response.raise_for_status()
+        except BudgetExhausted:
+            raise AdapterUnavailable("ARTi 请求预算已用尽。", "budget") from None
+        except LiveDisabled:
+            raise AdapterUnavailable("真实 ARTi 请求未启用。") from None
+        except ValueError:
+            raise AdapterUnavailable("ARTi 响应格式无效。", "format") from None
         except httpx.HTTPStatusError as exc:
-            raise AdapterUnavailable(
-                f"ARTi 请求失败（HTTP {exc.response.status_code}）。"
-            ) from None
+            raise _http_error(exc.response.status_code) from None
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            raise AdapterUnavailable("无法连接 ARTi。", "connection", transient=True) from None
+        except httpx.TimeoutException:
+            raise AdapterUnavailable("等待 ARTi 响应超时。", "timeout") from None
         except httpx.RequestError:
-            raise AdapterUnavailable("无法连接 ARTi 或请求超时。") from None
+            raise AdapterUnavailable("ARTi 连接中途断开。", "connection") from None
 
         try:
-            content = response.json()["choices"][0]["message"]["content"].strip()
+            content = payload["choices"][0]["message"]["content"].strip()
             if not content:
                 raise ValueError
         except (AttributeError, IndexError, KeyError, TypeError, ValueError):
-            raise AdapterUnavailable("ARTi 没有返回可读取的文本。") from None
+            raise AdapterUnavailable("ARTi 没有返回可读取的文本。", "format") from None
 
         lines = [line.strip() for line in content.replace(self.api_key, "[已隐藏]").splitlines() if line.strip()]
         prose = [line for line in lines if not line.startswith(("#", "```"))]
-        summary = (prose or lines)[0].replace("**", "").removeprefix("摘要：")
+        summary = _plain_text((prose or lines)[0]).removeprefix("摘要：")
+        citations = {
+            item.id: prior.agent for prior in context.prior_outputs
+            for item in prior.evidence if item.url
+        }
+        evidence_refs = [ref for ref in citations if re.search(
+            rf"(?<![\w-]){re.escape(ref)}(?![\w-])", content
+        )]
         output = AgentMessage(
             agent=agent, label=AGENT_LABELS[agent], status=AgentStatus.COMPLETED,
             summary=summary,
-            points=[match[1] for line in lines if (match := BULLET_LINE.match(line))],
-            evidence=_collect_evidence(agent, lines, context.as_of),
+            points=[_plain_text(match[1]) for line in lines if (match := BULLET_LINE.match(line))],
+            evidence=_collect_evidence(agent, lines, context.as_of) if agent in PRIMARY_AGENTS else [],
+            evidence_refs=evidence_refs,
         )
         if agent == "final_synthesis":
-            fields = {match[1]: match[2] for line in lines if (match := FIELD_LINE.match(line))}
-            output.summary = fields.get("综合判断", summary)
-            output.points = list(fields.values()) or prose[1:]
-            output.structured = _structured_report(context, fields, output.summary)
-        elif not output.points:
-            output.points = prose[1:]
+            fields = {
+                match[1]: _plain_text(match[2]) for line in map(_plain_text, lines)
+                if (match := FIELD_LINE.match(line))
+            }
+            if not all(fields.get(name) for name in FINAL_FIELDS):
+                raise AdapterUnavailable("ARTi 返回的整合结果缺少必填项。", "format")
+            refs = set(re.findall(r"[a-z_]+-\d+", fields["支持证据"]))
+            output.evidence_refs = [ref for ref in evidence_refs if ref in refs]
+            cited_agents = {citations[ref] for ref in output.evidence_refs}
+            cited_links = {
+                item.url for prior in context.prior_outputs for item in prior.evidence
+                if item.id in output.evidence_refs
+            }
+            if len(cited_agents & set(PRIMARY_AGENTS)) < 2 or len(cited_links) < 2:
+                raise AdapterUnavailable("整合结论缺少可追溯的上游证据引用。", "evidence")
+            output.summary = fields["综合判断"]
+            output.points = [fields[name] for name in FINAL_FIELDS if name != "支持证据"]
+            output.structured = _structured_report(context, fields, output.evidence_refs)
+        else:
+            if agent not in PRIMARY_AGENTS and not evidence_refs:
+                raise AdapterUnavailable("该角色缺少有效的上游证据引用。", "evidence")
+            if not output.points:
+                output.points = [_plain_text(line) for line in prose[1:] if not line.startswith("证据")]
         return output

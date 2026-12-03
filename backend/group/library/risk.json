@@ -1,0 +1,33 @@
+{
+  "checklist": [
+    "列出关键假设",
+    "设计可观察的推翻条件"
+  ],
+  "knowledge": [
+    {
+      "id": "method",
+      "keywords": [
+        "增长",
+        "需求",
+        "growth"
+      ],
+      "text": "增长、毛利与估值需要分别设监控阈值。"
+    },
+    {
+      "id": "validation",
+      "keywords": [
+        "证据",
+        "假设",
+        "现金流",
+        "风险"
+      ],
+      "text": "连续两个观察期采购放缓，且库存或应收增速超过营收时重新评估。"
+    }
+  ],
+  "sample": {
+    "id": "sample",
+    "label": "StockLens 本地 risk 示例",
+    "claim": "关键假设是订单能兑现为高质量现金流，且利润率能抵御替代与议价。",
+    "example": true
+  }
+}

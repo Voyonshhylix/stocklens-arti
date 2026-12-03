@@ -1,25 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api'
-import type { AgentOutput, RunSnapshot } from '../types'
+import type { AgentOutput, AgentStatus, RunSnapshot, RunStatus } from '../types'
 
 const AGENTS = [
-  { key: 'fundamental', label: '基本面分析', desc: '盈利模式、收入驱动、毛利与客户结构' },
-  { key: 'news', label: '新闻与事件', desc: '催化因素、监管环境与替代威胁' },
-  { key: 'technical', label: '技术面分析', desc: '趋势、波动率与成交确认' },
-  { key: 'bull_researcher', label: '看多研究员', desc: '增长 runway 与护城河' },
-  { key: 'bear_researcher', label: '看空研究员', desc: '估值透支与外部约束' },
-  { key: 'risk_management', label: '风险管理', desc: '推翻条件与监控清单' },
-  { key: 'final_synthesis', label: '最终整合', desc: '三问式结论与置信度解释' },
+  ['fundamental', '基本面分析'],
+  ['news', '新闻与事件'],
+  ['technical', '技术面分析'],
+  ['bull_researcher', '看多研究员'],
+  ['bear_researcher', '看空研究员'],
+  ['risk_management', '风险管理'],
+  ['final_synthesis', '最终整合'],
 ]
 
-const PHASES: Record<string, string> = {
-  fundamental: '拆解盈利模式与收入驱动',
-  news: '汇总事件与外部变量',
-  technical: '校验趋势与波动结构',
-  bull_researcher: '构建支持当前判断的论据',
-  bear_researcher: '寻找反方证据与估值压力',
-  risk_management: '整理风险边界与监控条件',
-  final_synthesis: '交叉核对证据并形成结论',
+const RUN_LABELS: Record<RunStatus, string> = {
+  pending: '等待分析', running: '分析中', completed: '已完成', partial: '部分完成', failed: '分析失败',
+}
+
+const AGENT_LABELS: Record<AgentStatus, string> = {
+  pending: '等待中', running: '执行中', completed: '已完成', failed: '失败', skipped: '暂未执行',
+}
+
+const SETTLED = new Set<AgentStatus>(['completed', 'failed', 'skipped'])
+
+function duration(output: AgentOutput) {
+  const elapsed = (Date.parse(output.finished_at) - Date.parse(output.started_at)) / 1000
+  return Number.isFinite(elapsed) ? Math.max(0, Math.round(elapsed)) + ' 秒' : ''
 }
 
 interface Props {
@@ -30,199 +35,145 @@ interface Props {
 
 export default function ProgressView({ runId, onDone, onBack }: Props) {
   const [run, setRun] = useState<RunSnapshot | null>(null)
-  const [agents, setAgents] = useState<Record<string, AgentOutput>>({})
   const [error, setError] = useState('')
-  const doneRef = useRef(onDone)
-  doneRef.current = onDone
+  const [revision, setRevision] = useState(0)
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    let finished = false
-    let finishTimer = 0
-    const finish = (id: string) => {
-      if (finished) return
-      finished = true
-      finishTimer = window.setTimeout(() => { if (!cancelled) doneRef.current(id) }, 700)
-    }
-
-    api.get(runId).then((snapshot) => {
-      if (cancelled) return
-      setRun(snapshot)
-      const initial: Record<string, AgentOutput> = {}
-      snapshot.agent_outputs.forEach((item) => { initial[item.agent] = item })
-      setAgents(initial)
-      if (snapshot.status === 'completed') finish(runId)
-      if (snapshot.status === 'failed') setError(snapshot.error || '分析未完成，请返回重新分析。')
-    }).catch((err) => setError(err instanceof Error ? err.message : '读取任务失败'))
-
+    let receivedEvent = false
     const source = new EventSource(api.eventsUrl(runId))
-
-    const applySnapshot = (event: MessageEvent) => {
+    const load = (initial = false) => {
+      api.get(runId).then((snapshot) => {
+        if (!cancelled && (!initial || !receivedEvent)) {
+          setRun(snapshot)
+          setError('')
+        }
+      }).catch((err) => {
+        if (!cancelled && initial) setError(err instanceof Error ? err.message : '读取任务失败')
+      })
+    }
+    source.addEventListener('snapshot', (event: MessageEvent) => {
+      if (cancelled) return
       try {
         const snapshot = JSON.parse(event.data) as RunSnapshot
-        if (cancelled) return
+        receivedEvent = true
         setRun(snapshot)
-        const next: Record<string, AgentOutput> = {}
-        snapshot.agent_outputs.forEach((item) => { next[item.agent] = item })
-        setAgents(next)
-      } catch { /* 忽略损坏的事件 */ }
-    }
-
-    const applyAgent = (event: MessageEvent) => {
-      try {
-        const payload = JSON.parse(event.data) as AgentOutput & { progress?: number }
-        if (cancelled) return
-        setAgents((prev) => ({ ...prev, [payload.agent]: payload }))
-        if (typeof payload.progress === 'number') {
-          setRun((prev) => prev ? {
-            ...prev,
-            progress: typeof payload.progress === 'number' ? payload.progress : prev.progress,
-            current_agent: payload.agent,
-          } : prev)
-        }
-      } catch { /* 忽略损坏的事件 */ }
-    }
-
-    const onStarted = (event: MessageEvent) => {
-      try {
-        const payload = JSON.parse(event.data) as { agent: string; label: string; progress: number }
-        if (cancelled) return
-        setAgents((prev) => ({
-          ...prev,
-          [payload.agent]: {
-            agent: payload.agent,
-            label: payload.label,
-            status: 'running',
-            summary: '',
-            points: [],
-            evidence: [],
-            structured: {},
-            started_at: '',
-            finished_at: '',
-            error: '',
-          },
-        }))
-        setRun((prev) => prev ? { ...prev, progress: payload.progress, current_agent: payload.agent } : prev)
-      } catch { /* 忽略损坏的事件 */ }
-    }
-
-    source.addEventListener('snapshot', applySnapshot)
-    source.addEventListener('run_started', applySnapshot)
-    source.addEventListener('agent_started', onStarted)
-    source.addEventListener('agent_completed', applyAgent)
-    source.addEventListener('report_ready', () => finish(runId))
-    source.addEventListener('done', (event) => {
-      const payload = JSON.parse(event.data) as { status: string }
+        setError('')
+      } catch { /* 轮询会重新读取完整状态 */ }
+    })
+    source.addEventListener('done', () => {
       source.close()
-      if (payload.status === 'completed') finish(runId)
+      load()
     })
-    source.addEventListener('failed', (event) => {
-      try {
-        const payload = JSON.parse(event.data) as { error?: string }
-        setError(payload.error || '分析失败')
-        setRun((prev) => prev ? { ...prev, status: 'failed' } : prev)
-        source.close()
-      } catch { setError('分析失败') }
-    })
-    source.onerror = () => {
-      // SSE 不可用时依赖下面的轮询兜底
-    }
-
+    load(true)
     const timer = window.setInterval(() => {
-      api.get(runId).then((snapshot) => {
-        if (cancelled) return
-        setRun(snapshot)
-        const next: Record<string, AgentOutput> = {}
-        snapshot.agent_outputs.forEach((item) => { next[item.agent] = item })
-        setAgents(next)
-        if (snapshot.status === 'completed') finish(runId)
-        if (snapshot.status === 'failed') {
-          setError(snapshot.error || '分析失败，请返回重新分析。')
-          source.close()
-          window.clearInterval(timer)
-        }
-      }).catch(() => undefined)
-    }, 2500)
-
+      if (source.readyState !== EventSource.OPEN || !receivedEvent) load()
+    }, 2600)
     return () => {
       cancelled = true
-      source.close()
       window.clearInterval(timer)
-      window.clearTimeout(finishTimer)
+      source.close()
     }
-  }, [runId])
+  }, [runId, revision])
+
+  const recover = async (agent?: string) => {
+    setError('')
+    setSubmitting(true)
+    try {
+      const snapshot = agent ? await api.retryAgent(runId, agent) : await api.resume(runId)
+      setRun(snapshot)
+      setRevision(value => value + 1)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '恢复任务失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   const status = run?.status ?? 'pending'
-  const progress = run?.progress ?? 0
+  const active = run?.active ?? (status === 'running' || status === 'pending')
+  const outputs = new Map(run?.agent_outputs.map(output => [output.agent, output]) ?? [])
+  const settled = [...outputs.values()].filter(item => SETTLED.has(item.status)).length
+  const succeeded = [...outputs.values()].filter(item => item.status === 'completed').length
+  const progress = Math.floor(settled / AGENTS.length * 100)
+
+  useEffect(() => {
+    if (status !== 'completed' || active || !run?.has_report) return
+    const timer = window.setTimeout(() => onDone(runId), 700)
+    return () => window.clearTimeout(timer)
+  }, [status, active, run?.has_report, onDone, runId])
 
   return (
     <div className="view progress-view">
       <div className="view-head">
         <div>
-          <div className="eyebrow">RESEARCH WORKSPACE / 02</div>
           <h1>分析进度</h1>
-          <p className="sub">
-            {run ? `${run.symbol} · ${run.market} · ${run.as_of} · ${run.depth}` : '正在载入任务…'}
-          </p>
+          <p className="sub">{run ? run.symbol + ' · ' + run.market + ' · ' + run.as_of : '正在载入任务…'}</p>
         </div>
         <button className="ghost-btn" type="button" onClick={onBack}>← 返回分析页</button>
       </div>
 
-      {error && <div className="inline-error">{error}</div>}
-
+      {(error || run?.error) && <div className="inline-error" role="alert">{error || run?.error}</div>}
       <section className="panel progress-panel">
         <div className="progress-top">
-          <div>
-            <span className="panel-tag">RUN ID</span>
-            <div className="run-id large">{runId}</div>
-          </div>
-          <div className={`status-pill ${status}`}>{status.toUpperCase()}</div>
+          <div className="run-id large">{runId}</div>
+          <div className={'status-pill ' + status}>{active ? RUN_LABELS.running : status === 'running' ? '执行中断' : RUN_LABELS[status]}</div>
         </div>
-        <div className="progress-bar"><i style={{ width: `${progress}%` }} /></div>
+        <div className="progress-bar" role="progressbar" aria-label="已结束的 Agent" aria-valuenow={progress}><i style={{ width: progress + '%' }} /></div>
         <div className="progress-caption">
-          <span>{progress}% 完成</span>
-          <span>{status === 'completed' ? '已生成报告' : '正在' + (PHASES[run?.current_agent || ''] || '准备分析')}</span>
+          <span>已结束 {settled}/{AGENTS.length} 个任务</span>
+          <span>{succeeded} 个成功</span>
         </div>
       </section>
 
-      <section className="agent-grid">
-        {AGENTS.map((agent, index) => {
-          const output = agents[agent.key]
-          const agentStatus = output?.status ?? 'pending'
+      <section className="agent-grid agent-execution-list" aria-label="Agent 执行记录">
+        {AGENTS.map(([key, label]) => {
+          const output = outputs.get(key)
+          const state = output?.status ?? 'pending'
+          const canRetry = !!run?.retryable_agents?.includes(key) && !active
+          const elapsed = output ? duration(output) : ''
           return (
-            <article key={agent.key} className={`agent-card ${agentStatus}`}>
-              <div className="agent-index">{String(index + 1).padStart(2, '0')}</div>
+            <article key={key} className={'agent-card ' + state}>
               <div className="agent-body">
                 <div className="agent-title">
-                  <strong>{agent.label}</strong>
-                  <span className={`agent-status ${agentStatus}`}>{agentStatus}</span>
+                  <strong>{label}</strong>
+                  <span className={'agent-status ' + state}>{AGENT_LABELS[state]}</span>
                 </div>
-                <p className="agent-desc">{agent.desc}</p>
-                {output?.summary && <p className="agent-summary">{output.summary}</p>}
-                {output?.points?.length ? (
-                  <ul className="agent-points">
-                    {output.points.slice(0, 3).map((point, i) => <li key={i}>{point}</li>)}
-                  </ul>
-                ) : null}
-                {output?.error && <div className="inline-error small">{output.error}</div>}
+                {output?.error && <p className="agent-desc">{output.error}</p>}
+                {output?.summary && (
+                  <details className="agent-execution-detail">
+                    <summary>查看输出 · {output.evidence.filter(item => item.url).length} 条原文链接</summary>
+                    <p className="agent-summary">{output.summary}</p>
+                    {!!output.points.length && <ul className="agent-points">{output.points.map((point, index) => <li key={index}>{point}</li>)}</ul>}
+                  </details>
+                )}
+                <div className="agent-execution-actions">
+                  {!!output?.attempts && <span className="agent-desc">尝试 {output.attempts} 次{elapsed && ' · ' + elapsed}</span>}
+                  {canRetry && (
+                    <button className="ghost-btn" type="button" disabled={submitting} onClick={() => recover(key)}>
+                      {state === 'completed' ? '补充证据' : '仅重试此角色'}
+                    </button>
+                  )}
+                </div>
               </div>
             </article>
           )
         })}
       </section>
 
-      {status === 'completed' && (
-        <div className="done-banner">
+      {run && !active && (
+        <div className={'done-banner ' + status}>
           <div>
-            <strong>报告已生成</strong>
-            <p>结论、证据、反方观点与推翻条件均已就绪。</p>
+            <strong>{status === 'partial' ? '部分报告可查看' : status === 'completed' ? '研究报告已生成' : '可以继续研究'}</strong>
+            {status !== 'completed' && <p>{status === 'partial' ? '已保留取得的证据和尚缺的分析。' : '续跑会复用已完成的角色。'}</p>}
           </div>
-          <button className="primary-btn" type="button" onClick={() => onDone(runId)}>查看研究报告 →</button>
+          <div className="agent-execution-actions">
+            {status !== 'completed' && <button className="ghost-btn" type="button" disabled={submitting} onClick={() => recover()}>续跑未完成角色</button>}
+            {run.has_report && <button className="primary-btn" type="button" onClick={() => onDone(runId)}>查看研究报告 →</button>}
+          </div>
         </div>
       )}
     </div>
   )
 }
-
-
-

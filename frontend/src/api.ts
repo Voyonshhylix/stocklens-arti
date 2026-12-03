@@ -2,7 +2,7 @@ import type { AppConfig, Report, RunSnapshot, StartPayload } from './types'
 
 const BASE = '/api'
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${BASE}${path}`, init)
   if (!response.ok) {
     let detail = `请求失败（HTTP ${response.status}）`
@@ -28,6 +28,10 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+  resume: (runId: string) =>
+    request<RunSnapshot>(`/analyses/${runId}/resume`, { method: 'POST' }),
+  retryAgent: (runId: string, agent: string) =>
+    request<RunSnapshot>(`/analyses/${runId}/agents/${agent}/retry`, { method: 'POST' }),
   eventsUrl: (runId: string) => `${BASE}/analyses/${runId}/events`,
   exportUrl: (runId: string) => `${BASE}/analyses/${runId}/export`,
 }

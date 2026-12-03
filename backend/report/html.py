@@ -70,12 +70,25 @@ def render_report_html(report: Report) -> str:
         "<div class='note'>本报告用于研究与复盘，不构成投资建议。"
         "若数据模式为 mock / mock_fallback，所有数字与事件均为示例，未接入真实行情或官方财报。</div>"
     )
+    if report.coverage and not report.coverage.synthesized:
+        parts.append(
+            "<div class='note'><strong>部分结果 · 尚未形成综合判断</strong>"
+            f"<p>已完成 {report.coverage.completed_agents}/{report.coverage.total_agents} 个角色。"
+            f"已取得 {report.coverage.linked_evidence} 条原文链接。</p>"
+            f"{_list(report.coverage.missing_agents)}</div>"
+        )
 
     summary = report.summary if isinstance(report.summary, dict) else {}
     questions = summary.get("three_questions") or {}
     parts.append("<section><h2>总结判断</h2>")
     parts.append(f"<h3>{_e(summary.get('stance', '待验证'))}</h3>")
     parts.append(f"<p>{_e(summary.get('one_liner', ''))}</p>")
+    evidence_ids = set(summary.get("evidence_ids", []))
+    if evidence_ids:
+        parts.append("<p>引用 " + " ".join(
+            f"<a href='#evidence-{_e(item.id)}'>{_e(item.id)}</a>"
+            for item in report.evidence if item.id in evidence_ids
+        ) + "</p>")
     parts.append("<div class='grid'>")
     for key, label in (
         ("business", "这家公司靠什么赚钱？"),
@@ -132,12 +145,15 @@ def render_report_html(report: Report) -> str:
     labels = {"support": "支持", "counter": "反方", "neutral": "中性"}
     for item in report.evidence:
         klass = _stance_class(item.stance)
+        source = _e(item.source)
+        if item.url.startswith(("https://", "http://")):
+            source = f"<a href='{_e(item.url)}' rel='noopener noreferrer'>{source}</a>"
         parts.append(
-            "<tr>"
+            f"<tr id='evidence-{_e(item.id)}'>"
             f"<td>{_e(item.id)}</td>"
             f"<td class='{klass}'>{_e(labels.get(klass, '中性'))}</td>"
             f"<td>{_e(item.claim)}</td>"
-            f"<td>{_e(item.source)}</td>"
+            f"<td>{source}</td>"
             f"<td>{_e(item.strength)}</td>"
             f"<td>{_e(item.as_of)}</td>"
             "</tr>"

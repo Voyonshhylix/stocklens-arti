@@ -5,12 +5,12 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from backend.app.models import AgentMessage
+from backend.app.models import AgentMessage, AgentStatus
+
+PRIMARY_AGENTS = ("fundamental", "news", "technical")
 
 AGENT_ORDER = [
-    "fundamental",
-    "news",
-    "technical",
+    *PRIMARY_AGENTS,
     "bull_researcher",
     "bear_researcher",
     "risk_management",
@@ -28,12 +28,32 @@ AGENT_LABELS = {
 }
 
 
+def sourced_primary_agents(outputs: list[AgentMessage]) -> set[str]:
+    return {
+        output.agent for output in outputs
+        if output.agent in PRIMARY_AGENTS
+        and output.status == AgentStatus.COMPLETED
+        and any(item.url.startswith(("https://", "http://")) for item in output.evidence)
+    }
+
+
+def sufficient_primary_evidence(outputs: list[AgentMessage]) -> bool:
+    agents = sourced_primary_agents(outputs)
+    links = {
+        item.url for output in outputs
+        if output.agent in agents and output.status == AgentStatus.COMPLETED
+        for item in output.evidence if item.url.startswith(("https://", "http://"))
+    }
+    return len(agents) >= 2 and len(links) >= 2
+
+
 class AgentContext(BaseModel):
     run_id: str
     symbol: str
     market: str
     as_of: str
     depth: str
+    is_retry: bool = False
     market_data: dict[str, Any] = Field(default_factory=dict)
     prior_outputs: list[AgentMessage] = Field(default_factory=list)
 

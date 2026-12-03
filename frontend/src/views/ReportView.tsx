@@ -96,6 +96,8 @@ export default function ReportView({ runId, onBack, onNew }: Props) {
   const business = report.business_model
   const valuation = report.valuation
   const metrics = objectList(valuation.metrics)
+  const partial = report.coverage?.synthesized === false
+  const agentLabels = new Map(report.agent_outputs.map(item => [item.agent, item.label]))
   const visibleEvidence = report.evidence.filter(item => (stance === 'all' || item.stance === stance) && `${item.id} ${item.claim} ${item.source}`.toLowerCase().includes(evidenceQuery.toLowerCase()))
 
   return (
@@ -116,8 +118,16 @@ export default function ReportView({ runId, onBack, onNew }: Props) {
         </div>
       </div>
 
+      {partial && (
+        <div className="report-coverage" role="status">
+          <strong>部分结果 · 尚未形成综合判断</strong>
+          <p>已完成 {report.coverage?.completed_agents}/{report.coverage?.total_agents} 个角色，取得 {report.coverage?.linked_evidence} 条原文链接。</p>
+          {!!report.coverage?.missing_agents.length && <p>缺少 {report.coverage.missing_agents.join('、')}。</p>}
+          <button className="ghost-btn" type="button" onClick={onBack}>返回进度并补齐分析</button>
+        </div>
+      )}
       <nav className="report-nav" aria-label="报告章节">
-        {[['overview', '研究摘要'], ['evidence', '证据库'], ['debate', '多空分歧'], ['risks', '推翻条件'], ['confidence', '结论依据']].map(([id, label]) => <button type="button" key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })}>{label}</button>)}
+        {[['overview', '研究摘要'], ['evidence', '证据库'], ['debate', '多空分歧'], ['risks', '推翻条件'], ['confidence', '结论依据']].filter(([id]) => !partial || id !== 'debate' && id !== 'risks').map(([id, label]) => <button type="button" key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })}>{label}</button>)}
       </nav>
       <section id="overview" className="panel verdict-panel">
         <div className="verdict-head">
@@ -130,7 +140,8 @@ export default function ReportView({ runId, onBack, onNew }: Props) {
           </div>
         </div>
         <p className="verdict-line">{report.summary?.one_liner}</p>
-        <div className="question-grid">
+        {!!report.summary?.evidence_ids?.length && <div className="evidence-ref">引用 {evidenceLinks(report.summary.evidence_ids)}</div>}
+        {!partial && <div className="question-grid">
           {[
             ['business', '这家公司靠什么赚钱？'],
             ['valuation', '现在贵不贵？'],
@@ -142,7 +153,7 @@ export default function ReportView({ runId, onBack, onNew }: Props) {
               <p>{questions[key] ?? '待补充'}</p>
             </div>
           ))}
-        </div>
+        </div>}
         {!!report.summary?.key_takeaways?.length && (
           <ul className="takeaway-list">
             {report.summary.key_takeaways.map((item, index) => <li key={index}>{item}</li>)}
@@ -150,7 +161,7 @@ export default function ReportView({ runId, onBack, onNew }: Props) {
         )}
       </section>
 
-      <div className="report-columns">
+      {!partial && <div className="report-columns">
         <section className="panel">
           <div className="panel-head"><h2>公司盈利模式</h2></div>
           <p className="lead">{str(business.model)}</p>
@@ -179,13 +190,16 @@ export default function ReportView({ runId, onBack, onNew }: Props) {
             </tbody>
           </table>
         </section>
-      </div>
+      </div>}
 
       <section className="panel" id="evidence">
         <div className="panel-head">
           <h2>支持证据 / 反方证据</h2>
           <span className="panel-tag">{report.evidence.length} ITEMS</span>
         </div>
+        {(report.data_mode === 'arti' || report.data_mode === 'live') && (
+          <p className="evidence-source-note">引用由 ARTi 提供，原文与引述内容待独立核验。</p>
+        )}
         <div className="evidence-tools">
           <div className="filter-tabs" role="group" aria-label="证据立场">{[['all', '全部'], ['support', '支持'], ['counter', '反方'], ['neutral', '中性']].map(([value, label]) => <button key={value} type="button" aria-pressed={stance === value} className={stance === value ? 'active' : ''} onClick={() => setStance(value)}>{label} <span>{report.evidence.filter(e => value === 'all' || e.stance === value).length}</span></button>)}</div>
           <label className="search-field"><Search size={16} /><input aria-label="搜索证据" placeholder="搜索证据或来源" value={evidenceQuery} onChange={e => setEvidenceQuery(e.target.value)} /></label>
@@ -199,7 +213,10 @@ export default function ReportView({ runId, onBack, onNew }: Props) {
                 <td className="mono">{item.id}</td>
                 <td><EvidenceTag item={item} /></td>
                 <td>{item.claim}</td>
-                <td className="muted">{/^https?:\/\//i.test(item.url) ? <a className="source-link" href={item.url} target="_blank" rel="noopener noreferrer">{item.source} <ExternalLink size={12} /></a> : item.source}</td>
+                <td className="muted">
+                  {/^https?:\/\//i.test(item.url) ? <a className="source-link" href={item.url} target="_blank" rel="noopener noreferrer">{item.source} <ExternalLink size={12} /></a> : item.source}
+                  {item.source_agent && <small className="evidence-agent">{agentLabels.get(item.source_agent) ?? item.source_agent}</small>}
+                </td>
                 <td>{item.strength}</td>
                 <td className="muted">{item.as_of}</td>
               </tr>
@@ -208,7 +225,7 @@ export default function ReportView({ runId, onBack, onNew }: Props) {
         </table>
       </section>
 
-      <section className="panel" id="debate">
+      {!partial && <><section className="panel" id="debate">
         <div className="panel-head"><h2>多空观点与分歧原因</h2></div>
         <div className="bull-bear">
           <div>
@@ -267,6 +284,7 @@ export default function ReportView({ runId, onBack, onNew }: Props) {
         </section>
       </div>
 
+      </>}
       <section className="panel" id="confidence">
         <div className="panel-head"><h2>结论信心与局限</h2></div>
         <div className="confidence-summary">

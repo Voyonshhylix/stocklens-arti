@@ -1,74 +1,63 @@
-# StockLens
+# StockLens V2
 
-StockLens 是一个多角色股票研究工作台。输入股票代码、市场、分析日期和深度后，七个 Agent 依次执行基本面、新闻与事件、技术面、看多、看空、风险管理和最终整合。报告汇总支持证据、反方观点、推翻条件和置信度，可导出为 JSON 或 HTML。
+StockLens 是一个面向个股投资逻辑复核的专家群聊。基本面、技术面、新闻、多空研究员和风险专家公开研究、发起追问，主管分工并汇总带证据和推翻条件的报告。
 
-## 配置 ARTi
+![NVDA 研究群首页](docs/images/stocklens-demo.png)
 
-在项目根目录复制配置模板。
+## 无 API Key 启动
 
-```powershell
-Copy-Item .env.example .env
-```
+需要 Python 3.10+ 和 Node.js 18+。在仓库根目录开启两个终端。首次安装依赖需要包仓库访问，启动后的 Demo 和 Mock 只访问本地服务。
 
-编辑 `.env`，填入在 ARTi 开发者页面复制的完整 Key，然后启动或重启后端。
-
-```dotenv
-ARTI_API_KEY=填写你的ARTi密钥
-```
-
-有 Key 时，七个 Agent 默认通过 ARTi 的 OpenAI 兼容 Chat Completions 接口调用 `arti-chat`。后端传递研究角色、股票代码、分析日期和前序输出。直接的独立行情与财务数据接口可选，研究报告会显示实际数据来源。配置并运行自己的 Key 会消耗所属 ARTi 账户的额度。[ARTi 开发者页面](https://www.artifin.ai/app/developer)
-
-`.env` 由后端读取，已被 Git 忽略。留空 Key 可离线演示，也可通过 `STOCKLENS_MODE=mock` 显式选择离线模式。ARTi 接口错误会显示在进度页相应角色的记录中。
-
-## 启动
-
-需要 Python 3.10+（含 pip）和 Node.js 18+。Windows 可以双击 `start.bat`。手动启动时，在项目根目录开启两个终端。
+终端 1 启动 API。
 
 ```powershell
-# 终端 1
-python -m venv backend\.venv
-.\backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-.\backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --port 8000
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+$env:STOCKLENS_MODE = 'mock'
+$env:ARTI_ALLOW_LIVE = 'false'
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
+终端 2 启动前端。
+
 ```powershell
-# 终端 2
-cd frontend
-npm ci
-npm run dev
+npm ci --prefix frontend
+npm run dev --prefix frontend -- --host 127.0.0.1
 ```
 
-打开 [研究工作台](http://localhost:5173)，输入 `NVDA` 并点击「开始研究」。进度页显示各角色的状态。完成后可以查看研究报告及证据来源，并从报告页导出 JSON 或 HTML。[后端接口文档](http://localhost:8000/docs)
+打开 [StockLens](http://127.0.0.1:5173)。首页提供完整 NVDA Demo，可点击「从头回放」，也可直接查看证据、图表和最终报告。
 
-## 目录
+点「进入 Mock 研究」并发送 `@看空研究员 请找出 NVDA 长期增长逻辑的盲点`。看空研究员会委托基本面专家补充证据，然后由风控和主管审议。点左侧任意专家可以填写点名，消息下的「回复」会将原消息关联到新任务。左栏的「新建研究群」可设置模拟 502 和调用上限。
 
-| 路径 | 用途 |
-|---|---|
-| `backend/app/` | API、任务编排、进度事件和 JSON 存储 |
-| `backend/argi/` | 可选的独立行情数据接口 |
-| `backend/report/` | 结构化报告和 HTML 导出 |
-| `tradingagents_adapter/` | Agent 角色、ARTi 适配器与离线示例 |
-| `frontend/` | React 和 TypeScript 工作台 |
-| `sample_reports/` | 离线示例报告 |
+经典报告工作台仍可从左栏进入，支持原分析记录、续跑、单角色重试和 HTML 导出。
 
-## API
+## 三种运行方式
 
-| 方法 | 路径 | 用途 |
-|---|---|---|
-| GET | `/api/health` | 健康检查 |
-| GET | `/api/config` | 运行模式 |
-| POST | `/api/analyses` | 创建分析任务 |
-| GET | `/api/analyses` | 最近任务 |
-| GET | `/api/analyses/{run_id}` | 任务快照 |
-| GET | `/api/analyses/{run_id}/events` | SSE 实时进度 |
-| GET | `/api/analyses/{run_id}/report` | 报告 JSON |
-| GET | `/api/analyses/{run_id}/export` | HTML 下载 |
+| 模式 | 执行方式 | 真实 ARTI 请求 |
+| --- | --- | --- |
+| Demo | 播放内置 NVDA 对话、协作、用户追问和报告 | 0 |
+| Mock | 后端编排角色、知识、权限、委派和检查点，Provider 生成可复现示例结果 | 0 |
+| Live | 部署者主动开启后，通过预算入口请求配置的 ARTI 模型 | 消耗启用者的请求额度，本次未联机验证 |
 
-## 本地验证
+Demo 和 Mock 的数字、研究证据与图表均标作示例。实时快照和报告显示研究进度、证据来源和请求次数。
+
+## 验证
 
 ```powershell
-.\backend\.venv\Scripts\python.exe -m pytest backend/tests -q
+$env:PYTEST_DISABLE_PLUGIN_AUTOLOAD = '1'
+.\.venv\Scripts\python.exe -m pytest backend/tests -q
 npm run build --prefix frontend
 ```
 
-任务与报告保存在本地 `artifacts` 目录。SSE 事件保存在进程内存中，页面可以通过轮询读取任务快照。
+用 Node.js 22+ 和本地 Chromium 可运行浏览器验收。保持两个本地服务运行，设置 `CHROMIUM_EXECUTABLE` 为 Chrome 或 Chromium 的实际路径，然后运行 `node examples/browser-e2e.mjs`。设置 `STOCKLENS_SCREENSHOT_DIR` 可保存截图。
+
+## 交付索引
+
+- [产品说明](docs/PRODUCT_BRIEF.md)
+- [架构与数据流](docs/ARCHITECTURE.md)
+- [七位专家与执行权限](docs/AGENTS.md)
+- [ARTI 集成与预算](docs/ARTI_INTEGRATION.md)
+- [零额度演示流程](docs/DEMO_SCRIPT.md)
+- [验收结果](docs/TEST_REPORT.md)
+- [示例与浏览器验收](examples/)
+- [FastAPI 本地 API 文档](http://127.0.0.1:8000/docs)

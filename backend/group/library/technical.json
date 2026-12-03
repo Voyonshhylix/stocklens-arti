@@ -1,0 +1,49 @@
+{
+  "checklist": [
+    "比较区间与波动",
+    "解释图表口径"
+  ],
+  "knowledge": [
+    {
+      "id": "method",
+      "keywords": [
+        "增长",
+        "需求",
+        "growth"
+      ],
+      "text": "价格趋势和估值是不同的变量。"
+    },
+    {
+      "id": "validation",
+      "keywords": [
+        "证据",
+        "假设",
+        "现金流",
+        "风险"
+      ],
+      "text": "观察趋势破位与波动上升是否同时发生。"
+    }
+  ],
+  "sample": {
+    "id": "sample",
+    "label": "StockLens 本地 technical 示例",
+    "claim": "合成价格路径展示回撤风险，无法用于推定实际股价。",
+    "example": true,
+    "chart": {
+      "title": "合成价格路径",
+      "labels": [
+        "第1期",
+        "第2期",
+        "第3期",
+        "第4期"
+      ],
+      "values": [
+        100,
+        114,
+        121,
+        105
+      ],
+      "unit": "基期 = 100"
+    }
+  }
+}
