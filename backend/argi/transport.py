@@ -6,10 +6,9 @@ from typing import Any
 
 import httpx
 
-from ..app.budget import BudgetManager
-from ..app.config import _env_int
+from ..app.ledger import default_ledger
 
-live_budget = BudgetManager(max(0, _env_int("ARTI_REQUEST_LIMIT", 24)), concurrency=2)
+live_budget = default_ledger()
 
 
 class LiveDisabled(RuntimeError):
@@ -21,7 +20,8 @@ def live_allowed() -> bool:
 
 
 async def request_json(
-    client: httpx.AsyncClient, method: str, url: str, *, retry: bool = False, **kwargs,
+    client: httpx.AsyncClient, method: str, url: str, *, session: str, channel: str,
+    retry: bool = False, request_id: str | None = None, **kwargs,
 ) -> dict[str, Any]:
     if not live_allowed():
         raise LiveDisabled("真实 ARTi 请求未启用。")
@@ -40,4 +40,4 @@ async def request_json(
             raise ValueError("ARTi response must be a JSON object")
         return payload
 
-    return await live_budget.call(send, retry=retry)
+    return await live_budget.call(send, session=session, channel=channel, retry=retry, request_id=request_id)

@@ -53,8 +53,9 @@ class BaseArtiClient(ABC):
 class ArtiClient(BaseArtiClient):
     """按显式配置调用 ARTi；未配置时拒绝请求而不是伪造响应。"""
 
-    def __init__(self, config: Settings | None = None):
+    def __init__(self, config: Settings | None = None, *, session: str = "market"):
         self.config = config or settings
+        self.session = session
 
     @property
     def mode(self) -> str:
@@ -106,7 +107,8 @@ class ArtiClient(BaseArtiClient):
             try:
                 async with httpx.AsyncClient(timeout=self.config.arti_timeout) as client:
                     payload = await request_json(
-                        client, "GET", url, retry=attempt > 0, params=params, headers=headers,
+                        client, "GET", url, session=self.session, channel=f"market:{endpoint}",
+                        retry=attempt > 0, params=params, headers=headers,
                     )
                 logger.info("ARTi 请求成功 endpoint=%s attempt=%s", endpoint, attempt + 1)
                 return payload
@@ -179,5 +181,5 @@ async def fetch_market_data(
     return data, "live"
 
 
-def get_arti_client() -> BaseArtiClient:
-    return ArtiClient()
+def get_arti_client(session: str) -> BaseArtiClient:
+    return ArtiClient(session=session)

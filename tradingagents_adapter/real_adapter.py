@@ -198,7 +198,8 @@ class ArtiAnalysisAdapter(BaseAnalysisAdapter):
     async def analyze(self, agent: str, context: AgentContext) -> AgentMessage:
         try:
             payload = await request_json(
-                self.client, "POST", ARTI_CHAT_URL, retry=context.is_retry,
+                self.client, "POST", ARTI_CHAT_URL, session=context.run_id,
+                channel=f"classic:{agent}", retry=context.is_retry,
                 headers={
                     "Authorization": f"Bearer {self.api_key}",
                     "Accept": "application/json",

@@ -98,7 +98,7 @@ def load_settings() -> Settings:
         arti_auth_header=_env("ARTI_AUTH_HEADER"),
         arti_auth_scheme=_env("ARTI_AUTH_SCHEME", "Bearer"),
         arti_timeout=_env_float("ARTI_TIMEOUT_SECONDS", 10.0),
-        arti_max_retries=_env_int("ARTI_MAX_RETRIES", 2),
+        arti_max_retries=max(0, min(2, _env_int("ARTI_MAX_RETRIES", 2))),
         artifacts_dir=artifacts,
         arti_auto_retries=max(0, min(1, _env_int("ARTI_AGENT_AUTO_RETRIES", 0))),
     )

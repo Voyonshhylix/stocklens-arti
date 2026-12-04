@@ -5,6 +5,10 @@ export interface Expert {
   avatar: string
   color: string
   tools: string[]
+  bio: string
+  scope: string
+  skills: { name: string; checklist: string[] }[]
+  library: { title: string; url: string; passages: number }[]
 }
 
 export interface Evidence {
@@ -23,6 +27,18 @@ export interface Chart {
   unit: string
 }
 
+export interface Result {
+  points: string[]
+  evidence: Evidence[]
+  refs: string[]
+  chart?: Chart | null
+  financials?: { title: string; period: string; metrics: { label: string; value: string; unit: string }[] } | null
+  event?: { title: string; phase: string; detail: string } | null
+  assumptions: string[]
+  invalidations: string[]
+  trace?: { skill: string; knowledge_ids: string[]; tools_used: string[] } | null
+}
+
 export interface Message {
   id: string
   author: string
@@ -31,7 +47,8 @@ export interface Message {
   text: string
   reply_to: string | null
   mentions: string[]
-  result?: { points: string[]; evidence: Evidence[]; refs: string[]; chart?: Chart | null } | null
+  result?: Result | null
+  report_version?: number | null
 }
 
 export interface Task {
@@ -52,6 +69,7 @@ export interface GroupReport {
   assumptions: string[]
   invalidations: string[]
   gaps: string[]
+  updated_agents: string[]
 }
 
 export interface Group {
@@ -67,7 +85,9 @@ export interface Group {
   tasks: Task[]
   evidence: Record<string, Evidence>
   report: GroupReport | null
+  reports: Record<number, GroupReport>
   simulated_used: number
   simulated_limit: number
   live_budget: { started: number; limit: number }
+  session_live_budget?: { started: number; limit: number } | null
 }

@@ -28,6 +28,41 @@
     "id": "sample",
     "label": "StockLens 本地 fundamental 示例",
     "claim": "高订单增长仍需要从收入、现金流和客户集中度三个角度验证。",
-    "example": true
-  }
+    "example": true,
+    "financials": {
+      "title": "盈利与现金流示例",
+      "period": "合成财务 · 观察期 A",
+      "metrics": [
+        {
+          "label": "营业收入",
+          "value": "100",
+          "unit": "模拟单位"
+        },
+        {
+          "label": "经营利润",
+          "value": "28",
+          "unit": "模拟单位"
+        },
+        {
+          "label": "经营现金流",
+          "value": "22",
+          "unit": "模拟单位"
+        }
+      ]
+    }
+  },
+  "skills": [
+    {
+      "name": "盈利与回款核对",
+      "keywords": [
+        "盈利",
+        "现金流",
+        "利润率"
+      ],
+      "checklist": [
+        "区分收入与现金流",
+        "比较回款和利润口径"
+      ]
+    }
+  ]
 }

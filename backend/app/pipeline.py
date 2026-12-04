@@ -231,7 +231,7 @@ async def run_analysis(
             if not settings.arti_api_key or not settings.is_live:
                 raise AdapterUnavailable("请启用 ARTi 并配置 ARTI_API_KEY 后再继续。")
             if initial_run and settings.arti_configured:
-                market_data, market_mode = await fetch_market_data(get_arti_client(), run.symbol, run.as_of)
+                market_data, market_mode = await fetch_market_data(get_arti_client(run.run_id), run.symbol, run.as_of)
                 if market_mode == "live":
                     run.market_data, run.data_mode = market_data, market_mode
             timeout = httpx.Timeout(AGENT_TIMEOUT_SECONDS, connect=10)
