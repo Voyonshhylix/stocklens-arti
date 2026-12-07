@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   ArrowDown, ArrowUpRight, AtSign, BookOpen, ChartNoAxesColumn, ChevronRight, CirclePlus,
-  FileText, FlaskConical, Layers3, PanelRight, Play, Reply, RotateCcw, Send, UsersRound, X,
+  FileText, FlaskConical, Layers3, PanelRight, Play, Reply, RotateCcw, Send, UsersRound, X, Zap,
 } from 'lucide-react'
 import { request } from '../api'
 import { EvidenceLink, Markdown, MessageText, ReportFile, ResearchCards } from './ChatContent'
@@ -97,6 +97,7 @@ export default function GroupView() {
   const [group, setGroup] = useState<Group | null>(null)
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get('group') || DEMO)
   const [sessions, setSessions] = useState(savedGroups)
+  const [liveAvailable, setLiveAvailable] = useState(false)
   const [tab, setTab] = useState<Tab>('progress')
   const [side, setSide] = useState(() => window.innerWidth >= 1000)
   const [members, setMembers] = useState(false)
@@ -105,6 +106,7 @@ export default function GroupView() {
   const [reportVersion, setReportVersion] = useState<number | null>(null)
   const [options, setOptions] = useState(false)
   const [limit, setLimit] = useState(40)
+  const [newMode, setNewMode] = useState<'mock' | 'live'>('mock')
   const [fail, setFail] = useState('')
   const [notice, setNotice] = useState('')
   const [connection, setConnection] = useState(false)
@@ -132,6 +134,12 @@ export default function GroupView() {
     }
     return () => { disposed = true; stream?.close() }
   }, [selected, loadKey])
+
+  useEffect(() => {
+    request<{ live_enabled: boolean }>('/config')
+      .then(config => setLiveAvailable(config.live_enabled))
+      .catch(() => setLiveAvailable(false))
+  }, [])
 
   useEffect(() => {
     if (!group || group.mode !== 'demo' || visible >= group.messages.length) return
@@ -162,12 +170,14 @@ export default function GroupView() {
     history.replaceState(null, '', url)
   }
 
-  const create = async (text?: string) => {
+  const create = async (text?: string, mode: 'mock' | 'live' = 'mock') => {
     if (pending) return
     setPending(true)
     setNotice('')
     try {
-      const next = await post<Group>('/groups', { mode: 'mock', budget: limit, fail_agent: fail || null })
+      const next = await post<Group>('/groups', {
+        mode, budget: limit, fail_agent: mode === 'mock' ? fail || null : null,
+      })
       remember(next)
       setSessions(savedGroups())
       select(next.id)
@@ -239,7 +249,7 @@ export default function GroupView() {
   return <div className={`gv-shell ${side ? 'gv-with-pane' : ''}`}>
     <aside className={`gv-sidebar ${members ? 'gv-menu-open' : ''}`}>
       <a className="gv-brand" href="/"><span><Layers3 size={21} /></span><strong>StockLens<small>投研工作台</small></strong></a>
-      <div className="gv-side-heading">研究群组<button aria-label="新建研究群" title="新建 Mock 群组" onClick={() => setOptions(!options)}><CirclePlus size={17} /></button></div>
+      <div className="gv-side-heading">研究群组<button aria-label="新建研究群" title="新建研究群" onClick={() => setOptions(!options)}><CirclePlus size={17} /></button></div>
       <button className={`gv-group-link ${selected === DEMO ? 'selected' : ''}`} onClick={() => select(DEMO)}>
         <span className="gv-group-icon"><ChartNoAxesColumn size={18} /></span><span><strong>NVDA 投研专家群</strong><small>Demo · 预设会话</small></span>
       </button>
@@ -307,6 +317,7 @@ export default function GroupView() {
         {group.mode === 'demo' ? <div className="gv-demo-actions">
           <span><strong>NVDA 示例会话</strong><small>示例证据与图表来自本地素材</small></span>
           <button className="gv-primary" disabled={pending} onClick={() => void create()}><FlaskConical size={16} />进入 Mock 研究</button>
+          {liveAvailable && <button className="gv-live-button" disabled={pending} onClick={() => void create(undefined, 'live')}><Zap size={15} />新建 Live 群</button>}
           <button className="gv-icon-button" aria-label="跳到最新消息" onClick={() => { setVisible(Infinity); requestAnimationFrame(() => transcript.current?.scrollTo(0, transcript.current.scrollHeight)) }}><ArrowDown size={19} /></button>
         </div> : <form onSubmit={send}>
           {reply && <div className="gv-replying"><Reply size={14} /> 回复：{reply.text}<button type="button" aria-label="取消回复" onClick={() => setReply(null)}><X size={13} /></button></div>}
@@ -356,13 +367,21 @@ export default function GroupView() {
       onMention={() => { setExpert(null); setMembers(false); addMention(expert) }}
       onContribution={id => { setExpert(null); setMembers(false); jumpTo(id) }} />}
     {options && <div className="gv-overlay" onClick={() => setOptions(false)}>
-      <section className="gv-dialog" role="dialog" aria-modal="true" aria-label="新建 Mock 研究群" onClick={event => event.stopPropagation()}>
-        <header><h2>新建 Mock 研究群</h2><button className="gv-icon-button" aria-label="关闭" onClick={() => setOptions(false)}><X size={19} /></button></header>
-        <label>Mock 调用上限<input type="number" value={limit} min={0} max={200} onChange={event => setLimit(Number(event.target.value))} /></label>
-        <label>模拟一次 HTTP 502<select value={fail} onChange={event => setFail(event.target.value)}>
-          <option value="">关闭模拟</option>{group?.agents.map(agent => <option value={agent.id} key={agent.id}>{agent.role}</option>)}
+      <section className="gv-dialog" role="dialog" aria-modal="true" aria-label="新建研究群" onClick={event => event.stopPropagation()}>
+        <header><h2>新建研究群</h2><button className="gv-icon-button" aria-label="关闭" onClick={() => setOptions(false)}><X size={19} /></button></header>
+        <label>运行模式<select value={newMode} onChange={event => setNewMode(event.target.value as 'mock' | 'live')}>
+          <option value="mock">Mock · 离线模拟</option>
+          <option value="live" disabled={!liveAvailable}>Live ARTI · {liveAvailable ? '消耗真实额度' : '请先配置服务端 API'}</option>
         </select></label>
-        <button className="gv-primary" disabled={pending || limit < 0 || limit > 200} onClick={() => void create()}>创建 Mock 群</button>
+        {newMode === 'mock' ? <>
+          <label>Mock 调用上限<input type="number" value={limit} min={0} max={200} onChange={event => setLimit(Number(event.target.value))} /></label>
+          <label>模拟一次 HTTP 502<select value={fail} onChange={event => setFail(event.target.value)}>
+            <option value="">关闭模拟</option>{group?.agents.map(agent => <option value={agent.id} key={agent.id}>{agent.role}</option>)}
+          </select></label>
+        </> : <p className="gv-live-notice">Live 会通过服务端已配置的 ARTI Key 发起真实请求。每次请求受全局和本群 SQLite 预算限制，失败也计入。</p>}
+        <button className={newMode === 'live' ? 'gv-live-button' : 'gv-primary'} disabled={pending || (newMode === 'mock' && (limit < 0 || limit > 200)) || (newMode === 'live' && !liveAvailable)} onClick={() => void create(undefined, newMode)}>
+          {newMode === 'live' ? '创建 Live ARTI 群' : '创建 Mock 群'}
+        </button>
       </section>
     </div>}
     {library && <div className="gv-overlay" onClick={() => setLibrary(null)}>

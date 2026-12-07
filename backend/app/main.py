@@ -19,6 +19,7 @@ from .events import hub
 from .models import AnalysisRun, AnalyzeRequest, RunStatus, TERMINAL_RUN_STATUSES
 from .pipeline import _snapshot, create_run, live_run, retryable_agents, run_analysis
 from .storage import JsonStore
+from ..argi.transport import live_allowed
 
 store = JsonStore(settings.artifacts_dir)
 _background_tasks: dict[str, asyncio.Task] = {}
@@ -125,6 +126,7 @@ async def config() -> dict[str, Any]:
     return {
         "mode": settings.mode,
         "arti_configured": bool(settings.arti_api_key),
+        "live_enabled": settings.is_live and bool(settings.arti_api_key) and live_allowed(),
         "analysis_engine": "arti" if settings.is_live else "mock",
         "data_mode_note": (
             "7 个 Agent 使用 ARTi arti-chat"
